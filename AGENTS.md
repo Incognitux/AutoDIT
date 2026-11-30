@@ -7,7 +7,7 @@ Guidance for AI coding agents working on **AutoDIT**: a deterministic, zero-conf
 ## Project goals (do not drift from these)
 
 1. **Deterministic**: same spec + same target + same config = same findings. No randomness, no LLM calls, no probabilistic crawling in the detection path.
-2. **Zero-configuration**: `autodit scan openapi.yaml --target http://localhost:8000` must work with sensible defaults. Config is optional, never required.
+2. **Zero-configuration**: `autodit scan openapi.yaml --target http://localhost:5050` must work with sensible defaults. Config is optional, never required.
 3. **Low false positives**: every finding must carry concrete evidence. If we can't prove it, we don't report it (or we downgrade it).
 4. **Lightweight**: minimal dependencies, fast enough for a pre-commit hook.
 

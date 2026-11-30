@@ -4,6 +4,13 @@ from pathlib import Path
 
 import click
 
+from autodit.ingestion.parser import parse_openapi_spec
+from autodit.models import ScanConfig, Severity
+from autodit.reporting.prioritizer import SEVERITY_ORDER, prioritize_findings
+from autodit.reporting.renderers import render_json, render_markdown
+from autodit.scanner.engine import run_scan
+from autodit.scanner.http_client import is_local_or_private_target
+
 
 @click.group()
 @click.version_option()
@@ -12,10 +19,10 @@ def cli() -> None:
 
 
 @cli.command()
-@click.argument("spec", type=click.Path(exists=True, path_type=Path))
+@click.argument("spec", type=click.Path(exists=True, dir_okay=False, path_type=Path))
 @click.option(
     "--target",
-    default="http://localhost:8000",
+    default="http://localhost:5050",
     show_default=True,
     help="Target API base URL to audit.",
 )
@@ -27,7 +34,7 @@ def cli() -> None:
 )
 @click.option(
     "--output",
-    type=click.Path(path_type=Path),
+    type=click.Path(dir_okay=False, path_type=Path),
     default=None,
     help="Output file path for the report.",
 )
@@ -39,15 +46,56 @@ def cli() -> None:
     show_default=True,
     help="Report output format.",
 )
+@click.option(
+    "--fail-on",
+    type=click.Choice(["none", "low", "medium", "high", "critical"], case_sensitive=False),
+    default="none",
+    show_default=True,
+    help="Exit with code 1 if any finding meets or exceeds this severity.",
+)
 def scan(
     spec: Path,
     target: str,
     allow_remote: bool,
     output: Path | None,
     report_format: str,
+    fail_on: str,
 ) -> None:
     """Scan an API target against an OpenAPI specification."""
-    click.echo(f"[*] Auditing target: {target} against spec: {spec}")
+    if not allow_remote and not is_local_or_private_target(target):
+        raise click.ClickException(
+            f"Target '{target}' is external. Scanning remote targets requires --allow-remote."
+        )
+
+    try:
+        endpoints = parse_openapi_spec(spec)
+    except Exception as exc:
+        raise click.ClickException(f"Failed to parse OpenAPI spec '{spec}': {exc}") from exc
+
+    config = ScanConfig(
+        target_url=target,
+        spec_path=spec,
+        allow_remote=allow_remote,
+    )
+
+    raw_findings = run_scan(endpoints, config)
+    findings = prioritize_findings(raw_findings)
+
+    rendered = (
+        render_json(findings) if report_format.lower() == "json" else render_markdown(findings)
+    )
+
+    if output is not None:
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(rendered + "\n", encoding="utf-8")
+        click.echo(f"Report written to {output} ({len(findings)} finding(s))")
+    else:
+        click.echo(rendered)
+
+    if fail_on.lower() != "none":
+        threshold = SEVERITY_ORDER[Severity(fail_on.upper())]
+        if any(SEVERITY_ORDER[f.severity] <= threshold for f in findings):
+            raise SystemExit(1)
 
 
 def main() -> None:

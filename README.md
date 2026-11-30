@@ -28,7 +28,7 @@
 Traditional API scanners frequently suffer from slow crawl cycles, high costs, and alert fatigue caused by false positives. AutoDIT operates under four strict engineering tenets:
 
 1. **100% Deterministic Detection**: Given the same target, schema, and parameters, AutoDIT always outputs the identical findings. No probabilistic crawlers, no non-deterministic fuzzing heuristics, and no LLMs in the detection path.
-2. **Zero-Configuration by Default**: Commands run out-of-the-box with sensible defaults (`autodit scan openapi.yaml --target http://localhost:8000`). Configuration files are completely optional.
+2. **Zero-Configuration by Default**: Commands run out-of-the-box with sensible defaults (`autodit scan openapi.yaml --target http://localhost:5050`). Configuration files are completely optional.
 3. **Evidence-Based Reporting (Zero Alert Fatigue)**: Every reported vulnerability includes concrete proof (sanitized request/response excerpts). If a flaw cannot be proven definitively, it is not reported.
 4. **Lightweight & Shift-Left**: Engineered to be fast and lightweight enough to execute on every developer commit and pull request gate.
 
@@ -170,13 +170,13 @@ autodit/
 
 ```bash
 # Standard zero-configuration scan against an OpenAPI specification
-autodit scan openapi.yaml --target http://localhost:8000
+autodit scan openapi.yaml --target http://localhost:5050
 
 # Export structured report for CI/CD gates
-autodit scan openapi.yaml --target http://localhost:8000 --output report.json --format json
+autodit scan openapi.yaml --target http://localhost:5050 --output report.json --format json
 
 # Fail pipeline on findings above a severity threshold
-autodit scan openapi.yaml --target http://localhost:8000 --fail-on medium
+autodit scan openapi.yaml --target http://localhost:5050 --fail-on medium
 ```
 
 ---

@@ -42,7 +42,7 @@ def health_check() -> dict[str, str]:
 # Vulnerable Routes (Legacy testApp.py behavior)
 # ---------------------------------------------------------
 # 1. VULNERABILITY: Excessive Data Exposure (DATA-001)
-@app.get("/api/v1/users/{user_id}", response_model=None)
+@app.get("/api/v1/users/{user_id}")
 def get_user_profile(user_id: int) -> dict[str, object] | JSONResponse:
     user = USERS_DB.get(user_id)
     if not user:
@@ -51,7 +51,7 @@ def get_user_profile(user_id: int) -> dict[str, object] | JSONResponse:
 
 
 # 2. VULNERABILITY: Missing Rate Limiting (RATE-001)
-@app.post("/api/v1/login", response_model=None)
+@app.post("/api/v1/login")
 def login(credentials: LoginRequest | None = None) -> dict[str, str] | JSONResponse:
     if credentials and credentials.username == "admin" and credentials.password == "pass123":
         return {"token": "mock-jwt-token"}
@@ -72,7 +72,7 @@ def admin_dashboard(_request: Request) -> dict[str, object]:
 # ---------------------------------------------------------
 # Hardened Routes (Produces ZERO findings)
 # ---------------------------------------------------------
-@app.get("/api/v1/hardened/users/{user_id}", response_model=None)
+@app.get("/api/v1/hardened/users/{user_id}")
 def get_hardened_user_profile(user_id: int) -> dict[str, object] | JSONResponse:
     user = USERS_DB.get(user_id)
     if not user:
@@ -86,7 +86,7 @@ def get_hardened_user_profile(user_id: int) -> dict[str, object] | JSONResponse:
     }
 
 
-@app.get("/api/v1/hardened/admin/dashboard", response_model=None)
+@app.get("/api/v1/hardened/admin/dashboard")
 def hardened_admin_dashboard(request: Request) -> dict[str, object] | JSONResponse:
     auth_header = request.headers.get("Authorization") or request.headers.get("Authentication")
     if not auth_header or not auth_header.startswith("Bearer "):

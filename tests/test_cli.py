@@ -1,0 +1,155 @@
+"""Tests for the AutoDIT Click CLI."""
+
+import json
+from pathlib import Path
+from unittest.mock import patch
+
+from click.testing import CliRunner
+
+from autodit.cli import cli
+from autodit.models import Evidence, Finding, Severity
+
+
+def _sample_spec(tmp_path: Path) -> Path:
+    spec = tmp_path / "openapi.yaml"
+    spec.write_text(
+        """
+openapi: 3.0.3
+info:
+  title: Sample API
+  version: 1.0.0
+paths:
+  /api/v1/items:
+    get:
+      summary: List items
+      responses:
+        '200':
+          description: OK
+""".strip(),
+        encoding="utf-8",
+    )
+    return spec
+
+
+def _sample_finding(severity: Severity = Severity.HIGH) -> Finding:
+    return Finding(
+        check_id="AUTH-001",
+        endpoint="GET /api/v1/items",
+        severity=severity,
+        title="Broken Authentication Detected",
+        description="Protected endpoint accessible without authorization credentials.",
+        evidence=Evidence(
+            request_method="GET",
+            request_url="http://127.0.0.1:5050/api/v1/items",
+            response_status=200,
+            response_body_excerpt='{"ok": true}',
+        ),
+        remediation="Enforce strict authentication middleware.",
+    )
+
+
+def test_cli_scan_markdown_stdout(tmp_path: Path) -> None:
+    spec = _sample_spec(tmp_path)
+    runner = CliRunner()
+
+    with patch("autodit.cli.run_scan", return_value=[_sample_finding()]):
+        result = runner.invoke(cli, ["scan", str(spec), "--target", "http://127.0.0.1:5050"])
+
+    assert result.exit_code == 0
+    assert "# AutoDIT Security Audit Report" in result.output
+    assert "AUTH-001" in result.output
+
+
+def test_cli_scan_json_stdout(tmp_path: Path) -> None:
+    spec = _sample_spec(tmp_path)
+    runner = CliRunner()
+
+    with patch("autodit.cli.run_scan", return_value=[_sample_finding()]):
+        result = runner.invoke(
+            cli,
+            ["scan", str(spec), "--target", "http://127.0.0.1:5050", "--format", "json"],
+        )
+
+    assert result.exit_code == 0
+    payload = json.loads(result.output)
+    assert len(payload) == 1
+    assert payload[0]["check_id"] == "AUTH-001"
+    assert payload[0]["severity"] == "HIGH"
+
+
+def test_cli_scan_output_file(tmp_path: Path) -> None:
+    spec = _sample_spec(tmp_path)
+    out_file = tmp_path / "reports" / "audit.json"
+    runner = CliRunner()
+
+    with patch("autodit.cli.run_scan", return_value=[]):
+        result = runner.invoke(
+            cli,
+            [
+                "scan",
+                str(spec),
+                "--target",
+                "http://localhost:5050",
+                "--format",
+                "json",
+                "--output",
+                str(out_file),
+            ],
+        )
+
+    assert result.exit_code == 0
+    assert out_file.exists()
+    assert json.loads(out_file.read_text(encoding="utf-8")) == []
+
+
+def test_cli_scan_fail_on_threshold(tmp_path: Path) -> None:
+    spec = _sample_spec(tmp_path)
+    runner = CliRunner()
+
+    with patch("autodit.cli.run_scan", return_value=[_sample_finding(Severity.HIGH)]):
+        fail_result = runner.invoke(
+            cli,
+            ["scan", str(spec), "--target", "http://127.0.0.1:5050", "--fail-on", "medium"],
+        )
+        pass_result = runner.invoke(
+            cli,
+            ["scan", str(spec), "--target", "http://127.0.0.1:5050", "--fail-on", "critical"],
+        )
+
+    assert fail_result.exit_code == 1
+    assert pass_result.exit_code == 0
+
+
+def test_cli_scan_rejects_remote_without_flag(tmp_path: Path) -> None:
+    spec = _sample_spec(tmp_path)
+    runner = CliRunner()
+
+    result = runner.invoke(cli, ["scan", str(spec), "--target", "https://example.com"])
+
+    assert result.exit_code != 0
+    assert "--allow-remote" in result.output
+
+
+def test_cli_scan_allows_remote_with_flag(tmp_path: Path) -> None:
+    spec = _sample_spec(tmp_path)
+    runner = CliRunner()
+
+    with patch("autodit.cli.run_scan", return_value=[]):
+        result = runner.invoke(
+            cli,
+            ["scan", str(spec), "--target", "https://example.com", "--allow-remote"],
+        )
+
+    assert result.exit_code == 0
+    assert "No security vulnerabilities detected." in result.output
+
+
+def test_cli_scan_invalid_spec_exits_nonzero(tmp_path: Path) -> None:
+    bad_spec = tmp_path / "bad.yaml"
+    bad_spec.write_text("not: [valid: openapi", encoding="utf-8")
+    runner = CliRunner()
+
+    result = runner.invoke(cli, ["scan", str(bad_spec), "--target", "http://127.0.0.1:5050"])
+
+    assert result.exit_code != 0
+    assert "Failed to parse OpenAPI spec" in result.output
