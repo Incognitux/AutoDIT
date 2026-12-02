@@ -86,6 +86,27 @@ paths:
           description: Dashboard metrics
         '401':
           description: Unauthorized
+  /api/v1/hardened/login:
+    post:
+      summary: Hardened Rate-Limited Login
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                username:
+                  type: string
+                password:
+                  type: string
+      responses:
+        '200':
+          description: Login successful
+        '401':
+          description: Invalid credentials
+        '429':
+          description: Too Many Requests
 components:
   securitySchemes:
     BearerAuth:

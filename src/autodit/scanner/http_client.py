@@ -2,6 +2,7 @@
 
 import ipaddress
 import re
+from typing import Any
 from urllib.parse import urlparse
 
 import requests
@@ -64,7 +65,7 @@ class SafeHttpClient:
         self,
         method: str,
         url: str,
-        **kwargs: object,
+        **kwargs: Any,
     ) -> requests.Response:
         """Execute HTTP request with safety checks and explicit timeouts."""
         if not self.allow_remote and not is_local_or_private_target(url):
@@ -73,4 +74,4 @@ class SafeHttpClient:
             )
 
         kwargs.setdefault("timeout", self.timeout)
-        return self.session.request(method, url, **kwargs)  # type: ignore[no-any-return]
+        return self.session.request(method, url, **kwargs)

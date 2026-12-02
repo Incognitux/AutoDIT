@@ -22,6 +22,39 @@ Use this file to coordinate work across multiple AI agents or sessions without s
 
 ## Handoff Notes
 
+### 2026-12-01 — Completed `P0-3` (Reconcile `vuln_api/app.py` & Add Hardened Login)
+- **Completed**:
+  - Restored `response_model=None` on the 4 `JSONResponse | dict` routes in `vuln_api/app.py` (fixing `FastAPIError` on startup).
+  - Added rate-limited `POST /api/v1/hardened/login` (returns `429` with `Retry-After` and `X-RateLimit-*` headers after 10 requests/60s) to `vuln_api/app.py` and `vuln_api/openapi.yaml`.
+- **Checks observed**:
+  - `vuln_api.app` import & `parse_openapi_spec('vuln_api/openapi.yaml')`: **7 endpoints** parsed cleanly.
+  - `.venv/bin/pytest -q`: **38 passed** in 0.30s.
+  - `.venv/bin/ruff check .`: **All checks passed**.
+  - `.venv/bin/ruff format --check src tests vuln_api`: **32 files already formatted**.
+  - `.venv/bin/mypy src`: **Success: no issues found in 19 source files**.
+- **Recommended next tasks**: `P1-1` (Multi-Role State Simulation in `AUTH-001`), `P1-2` (`DATA-001` schema diffing & expanded fingerprints).
+
+### 2026-12-01 — Completed `P0-2` (`mypy src` Type-Checking Fixes)
+- **Completed**:
+  - Typed `SafeHttpClient.request` `**kwargs: Any` in `src/autodit/scanner/http_client.py` (resolving 14 `arg-type` errors against `requests.Session.request` and removing the stale `# type: ignore[no-any-return]`).
+  - Added `[[tool.mypy.overrides]]` for `yaml` / `yaml.*` (`ignore_missing_imports = true`) in `pyproject.toml`.
+- **Checks observed**:
+  - `.venv/bin/mypy src`: **Success: no issues found in 19 source files**.
+  - `.venv/bin/pytest -q`: **38 passed** in 0.24s.
+  - `.venv/bin/ruff check .`: **All checks passed**.
+  - `.venv/bin/ruff format --check src tests`: **29 files already formatted**.
+- **Recommended next tasks**: `P0-3` (reconcile `vuln_api/app.py`), then `P1-1` (Multi-Role State Simulation in `AUTH-001`).
+
+### 2026-12-01 — Refreshed `.venv` & Updated Default Port (`5050`)
+- **Completed**:
+  - Changed CLI default `--target` port (and docs/test references) from `8000` to `5050` to avoid local port conflicts and align with `vuln_api`.
+  - Recreated `.venv` in `/home/incognitux/Projects/devStuff/autodit/.venv` and reinstalled `.[dev]` in editable mode (`--clear` + `pip install -e ".[dev]"`). All `.venv/bin/*` shebangs now point to the current workspace.
+- **Checks observed**:
+  - `.venv/bin/autodit --help`: works directly without `PYTHONPATH`.
+  - `.venv/bin/pytest -q`: **38 passed** in 0.31s.
+  - `.venv/bin/ruff check .`: **All checks passed**.
+- **Recommended next tasks**: `P0-2` (fix `mypy src` errors in `http_client.py` and `parser.py`) and `P0-3` (reconcile `vuln_api/app.py`).
+
 ### 2026-11-29 — Completed `P0-1` (CLI Scan Pipeline)
 - **Completed**: Wired `src/autodit/cli.py` `scan` command to `parse_openapi_spec` -> `run_scan` -> `prioritize_findings` -> `render_json` / `render_markdown`, added `--fail-on` threshold exit codes, upfront `--allow-remote` / `is_local_or_private_target` validation, and `tests/test_cli.py` (7 tests).
 - **Checks observed**:

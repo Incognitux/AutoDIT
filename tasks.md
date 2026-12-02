@@ -10,13 +10,13 @@
 | Area | Status | Details |
 |---|---|---|
 | **Data Models** | Done | `src/autodit/models.py` (`Severity`, `Endpoint`, `Evidence`, `Finding`, `ScanConfig`) |
-| **OpenAPI Ingestion** | Done (needs stubs) | `src/autodit/ingestion/parser.py` parses & validates OpenAPI 3.x; `mypy` flags missing `types-PyYAML` |
+| **OpenAPI Ingestion** | Done | `src/autodit/ingestion/parser.py` parses & validates OpenAPI 3.x |
 | **Scanner Engine** | Done | `src/autodit/scanner/engine.py`, `base_check.py`, `http_client.py` (timeout, localhost guard, redaction) |
 | **Checks (MVP)** | Partial | `AUTH-001` (unauth only), `DATA-001` (4 regexes, 3 keys, no schema diff), `RATE-001` (50-req burst, no header check) |
 | **Reporting** | Done | `src/autodit/reporting/prioritizer.py` & `renderers.py` (JSON + Markdown) |
 | **CLI** | Done | `src/autodit/cli.py` wired to `parse_openapi_spec` -> `run_scan` -> `prioritize_findings` -> `render_json`/`render_markdown`, with `--fail-on` and `--allow-remote` guard |
 | **Test Suite** | Passing (38 tests) | `38 passed` via `.venv/bin/python -m pytest` (includes `tests/test_cli.py`); `test_scan_vulnerable.py` & `test_scan_hardened.py` still use `MagicMock` |
-| **Linter / Typecheck** | Ruff clean / Mypy failing | `ruff check .` passes; `mypy src` fails with 15 errors (`http_client.py:76`, `parser.py:6`) |
+| **Linter / Typecheck** | Clean | `ruff check .` passes; `mypy src` passes (`0` errors across 19 source files) |
 
 ---
 
@@ -37,7 +37,7 @@
   - `tests/test_cli.py` covers `markdown` output, `json` output, `--output` file writing, `--fail-on` exit codes, and `--allow-remote` rejection.
 
 ### `[P0-2]` Fix `mypy src` type-checking errors
-- **Status**: `[ ]` Todo
+- **Status**: `[x]` Done
 - **Files**: `src/autodit/scanner/http_client.py`, `src/autodit/ingestion/parser.py`, `pyproject.toml`
 - **Dependencies**: None
 - **Scope**:
@@ -46,15 +46,14 @@
 - **Acceptance Criteria**:
   - `.venv/bin/python -m mypy src` exits with code `0` and zero errors.
 
-### `[P0-3]` Reconcile `vuln_api/app.py` uncommitted changes & `.venv` shebangs
-- **Status**: `[ ]` Todo
+### `[P0-3]` Reconcile `vuln_api/app.py` uncommitted changes
+- **Status**: `[x]` Done
 - **Files**: `vuln_api/app.py`, `vuln_api/openapi.yaml`
 - **Dependencies**: None
 - **Scope**:
   - Review and commit or revert the 4-line uncommitted diff in `vuln_api/app.py` (`response_model=None` removal).
   - Verify `python -m vuln_api` starts cleanly on `127.0.0.1:5050` and matches `vuln_api/openapi.yaml`.
   - Add a hardened rate-limited route (e.g., `/api/v1/hardened/login`) if `test_scan_hardened.py` is to run live against `vuln_api`.
-  - Note: Local `.venv` was created at an earlier directory path; recreate `.venv` if direct `.venv/bin/pytest` / `.venv/bin/mypy` wrappers are needed.
 
 ---
 
