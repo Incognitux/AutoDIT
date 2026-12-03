@@ -117,7 +117,7 @@ All modules communicate strictly via typed dataclasses—never untyped dictionar
 | `Endpoint` | Attack surface representation extracted from OpenAPI | `method` (`GET`, `POST`), `path`, `summary`, `parameters`, `auth_required`, `response_schemas` |
 | `Evidence` | Verifiable proof for a finding | `request_method`, `request_url`, `request_headers`, `response_status`, `response_body_excerpt` |
 | `Finding` | An identified, verified security vulnerability | `check_id` (`AUTH-001`), `endpoint`, `severity`, `title`, `description`, `evidence`, `remediation` |
-| `ScanConfig` | Runtime settings passed into scanner | `target_url`, `spec_path`, `allow_remote`, `timeout` |
+| `ScanConfig` | Runtime settings passed into scanner | `target_url`, `spec_path`, `allow_remote`, `allow_state_changing`, `rate_limit_burst`, `timeout`, `roles` |
 
 ---
 
@@ -139,9 +139,9 @@ All modules communicate strictly via typed dataclasses—never untyped dictionar
    - Enforces explicit timeouts on every request.
    - Sanitizes and redacts tokens and sensitive headers (`Authorization`, `x-api-key`) before embedding them in evidence.
 3. **Current Checks (`checks/`)**:
-   - **`AUTH-001` (Multi-Role State Simulation)**: Replays endpoints that claim to require authentication without tokens. If the server responds with `200 OK`, it flags broken authentication with response proof.
-   - **`DATA-001` (Heuristic Data Fingerprinting)**: Queries endpoints and passes the response payload to `fingerprints.py`. Tests for leaked bcrypt hashes, SSNs, and internal identifiers (`usr_sec_*`).
-   - **`RATE-001` (Rate-Limit Probing)**: Sends a strictly bounded burst (capped at 50 requests) to test whether high-frequency hits trigger an HTTP `429 Too Many Requests` response.
+   - **`AUTH-001` (Multi-Role State Simulation)**: Replays protected endpoints without tokens (flagging `2xx`) and across supplied `RoleContext` identities (`--token`, `--low-priv-token`, `--alt-user-token`, `--admin-token`, `--roles-file`) to detect broken authentication, BFLA privilege escalation, and BOLA/IDOR cross-tenant access.
+   - **`DATA-001` (Heuristic Data Fingerprinting)**: Resolves path parameters dynamically, diffs returned JSON keys against declared OpenAPI `200`/`201` schema properties, and scans payloads for bcrypt hashes, SSNs, JWTs, API keys, emails, formatted phones, Luhn-validated credit cards, internal IDs (`usr_sec_*`), and high-entropy secrets.
+   - **`RATE-001` (Rate-Limit Probing)**: Skips state-changing methods (`POST`, `PUT`, `PATCH`, `DELETE`) unless `--allow-state-changing` is set, skips benign health/static routes, and sends a configurable bounded burst (capped at 50 requests) checking for HTTP `429` or `Retry-After` / `X-RateLimit-*` headers.
 
 ### Phase 3: Threat Prioritization (`src/autodit/reporting/prioritizer.py`)
 Static severity ratings lead to alert fatigue. AutoDIT correlates findings across each endpoint using an algorithmic compound severity matrix:
@@ -191,6 +191,7 @@ To add a new check (e.g. `INPUT-001` for dangerous parameters or `CORS-001` for 
    from autodit.models import Endpoint, Evidence, Finding, ScanConfig, Severity
    from autodit.scanner.base_check import BaseCheck, CheckRegistry
    from autodit.scanner.http_client import SafeHttpClient
+
 
    @CheckRegistry.register
    class CorsCheck(BaseCheck):

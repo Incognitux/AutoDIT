@@ -1,7 +1,7 @@
 # AutoDIT – Budget-Optimized API Vulnerability Detection for Zero-Configuration Developer Workflows
 
 [![Python](https://img.shields.io/badge/Python-3.11%2B-blue.svg)](https://www.python.org/)
-[![License](https://img.shields.io/badge/License-MIT-green.svg)](#license)
+[![License](https://img.shields.io/badge/License-GPL--3.0--or--later-green.svg)](#license)
 [![Security](https://img.shields.io/badge/OWASP-API%20Security%20Top%2010-orange.svg)](https://api-security.owasp.org/editions/2023/en/0x11-t10/)
 [![Design](https://img.shields.io/badge/Detection-Deterministic%20%26%20Zero--Config-brightgreen.svg)](#core-principles)
 
@@ -14,8 +14,8 @@
 - [Core Principles](#core-principles)
 - [Key Features & Detection Capabilities](#key-features--detection-capabilities)
 - [Detection Architecture & Terminology](#detection-architecture--terminology)
-- [Quickstart: Running the Working Prototype](#quickstart-running-the-working-prototype)
-- [Target Architecture & Modular Roadmap](#target-architecture--modular-roadmap)
+- [Quickstart: Running AutoDIT](#quickstart-running-autodit)
+- [Architecture & CLI Workflow](#architecture--cli-workflow)
 - [Algorithmic Threat Prioritization](#algorithmic-threat-prioritization)
 - [Safety, Ethics & Security Guardrails](#safety-ethics--security-guardrails)
 - [Project Structure](#project-structure)
@@ -56,9 +56,9 @@ AutoDIT maps detected vulnerabilities directly to the [OWASP API Security Top 10
 
 ---
 
-## Quickstart: Running the Working Prototype
+## Quickstart: Running AutoDIT
 
-The repository currently includes a working prototype demonstration consisting of an intentionally vulnerable mock service (`testApp.py`) and the core auditing engine (`scanner.py`).
+The repository includes the `autodit` CLI package alongside an isolated local test service (`vuln_api`) containing both deliberately vulnerable and hardened routes.
 
 ### 1. Prerequisites
 
@@ -69,84 +69,85 @@ The repository currently includes a working prototype demonstration consisting o
 
 ```bash
 # Clone the repository
-git clone https://github.com/your-org/Autodit.git
-cd Autodit
+git clone https://github.com/Incognitux/AutoDIT.git
+cd AutoDIT
 
 # Create and activate virtual environment
 python3 -m venv .venv
 source .venv/bin/activate  # On Windows: .venv\Scripts\activate
 
-# Install dependencies
-pip install -r requirements.txt
+# Install AutoDIT with development and test-target dependencies
+pip install -e ".[dev]"
 ```
 
-### 3. Run the Vulnerable Mock API
+### 3. Run the Vulnerable Test API (`vuln_api`)
 
-In a dedicated terminal window, start the local vulnerable FastAPI test server:
+In a dedicated terminal window, start the local FastAPI test server:
 
 ```bash
-python testApp.py
+python -m vuln_api
 ```
-*The server will initialize on `http://127.0.0.1:5050`.*
+*The server listens on `http://127.0.0.1:5050`.*
 
 ### 4. Run the Security Scanner
 
-In another terminal window, launch the AutoDIT scanner:
+In another terminal window, run AutoDIT against the bundled OpenAPI specification:
 
 ```bash
-python scanner.py
-```
+# Zero-configuration read-only scan
+autodit scan vuln_api/openapi.yaml --target http://127.0.0.1:5050
 
-### Prototype Configuration (`config.json`)
+# Include state-changing methods (e.g. POST /api/v1/login) and export JSON
+autodit scan vuln_api/openapi.yaml --target http://127.0.0.1:5050 --allow-state-changing --format json --output report.json
 
-```json
-{
-  "target_url": "http://127.0.0.1:5050",
-  "baseline_token": "mock-jwt-token-12345",
-  "test_user_id": 1
-}
+# Optional multi-role simulation (BFLA / BOLA)
+autodit scan openapi.yaml --target http://127.0.0.1:5050 \
+  --token "<user-jwt>" \
+  --low-priv-token "<low-priv-jwt>" \
+  --alt-user-token "<other-user-jwt>" \
+  --admin-token "<admin-jwt>"
 ```
 
 ### Sample Output
 
 ```text
---- AutoDIT Local Auditing Engine ---
+# AutoDIT Security Audit Report
 
-[*] Running State Simulation Broken Authentication (api/v1/admin/dashboard)
-     [!] HIGH SEVERITY: Broken Authentication detected. Endpoint accessible without token.
+Total Findings: 5
 
-[*] Running Load Simulation: Missing Rate Limiting (api/v1/login)
-     [!] HIGH SEVERITY: Missing Rate Limiting. Server accepted 50 rapid requests without 429 status.
-
-[*] Running Heuristic Fingerprinting: Excessive Data Exposure (/api/v1/users/1)
-    [!] HIGH SEVERITY: Excessive Data Exposure. Sensitive keys (ssn, hash) found in JSON payload.
-
---- Scan Complete ---
+### [HIGH] Broken Authentication Detected (`AUTH-001`)
+- **Endpoint**: `GET /api/v1/admin/dashboard`
+...
+### [HIGH] Excessive Data Exposure Detected (`DATA-001`)
+- **Endpoint**: `GET /api/v1/users/{user_id}`
+...
+### [HIGH] Missing Rate Limiting Detected (`RATE-001`)
+- **Endpoint**: `POST /api/v1/login`
 ```
 
 ---
 
-## Target Architecture & Modular Roadmap
+## Architecture & CLI Workflow
 
-AutoDIT is evolving from standalone prototype scripts into a lean, modular CLI package designed for zero-configuration pre-commit and CI usage:
+AutoDIT uses a lean, modular `src/` layout built for zero-configuration pre-commit and CI usage:
 
 ```text
-autodit/
+AutoDIT/
   pyproject.toml           # Build system, dependencies, Click CLI entrypoint
   src/
     autodit/
       __init__.py          # Package version
       __main__.py          # python -m autodit entrypoint
       cli.py               # Click CLI (zero business logic)
-      models.py            # Typed dataclasses: Endpoint, Finding, Evidence, Severity
+      models.py            # Typed dataclasses: Endpoint, Finding, Evidence, RoleContext, Severity, ScanConfig
       ingestion/
         parser.py          # OpenAPI 3.x validation & parsing (openapi-spec-validator)
       scanner/
         engine.py          # Scan orchestrator
         base_check.py      # BaseCheck ABC + CheckRegistry
         http_client.py     # Safe requests client (timeouts, redaction, localhost restriction)
-        roles.py           # Multi-role identity/token handling
-        fingerprints.py    # Sensitive pattern matching & heuristic detectors
+        roles.py           # Multi-role identity/token handling & roles-file loader
+        fingerprints.py    # Sensitive pattern matching, Luhn & Shannon entropy detectors
         checks/            # Self-contained check plugins (AUTH-001, DATA-001, RATE-001)
       reporting/
         prioritizer.py     # Threat prioritization matrix (pure function)
@@ -155,18 +156,20 @@ autodit/
     __main__.py            # python -m vuln_api
     app.py                 # FastAPI app with vulnerable and hardened routes
     openapi.yaml           # Spec matching vuln_api routes
-  tests/                   # Flat test suite (pytest + pytest-httpserver)
-    conftest.py            # Fixtures & HTTP test server configuration
+  tests/                   # Flat test suite (pytest + live uvicorn fixtures)
+    conftest.py            # Fixtures & live vuln_api server harness
+    test_cli.py
     test_models.py
     test_parser.py
-    test_fingerprints.py   # Positive & negative pattern tests
+    test_fingerprints.py   # Positive & negative pattern, Luhn, entropy, schema-diff tests
     test_prioritizer.py    # Table-driven compound severity tests
-    test_roles.py
-    test_scan_vulnerable.py# Asserts exact expected finding set against vuln_api
+    test_rate_limit.py     # Header detection, benign routes, read-only guardrail tests
+    test_roles.py          # Multi-role BFLA/BOLA & header redaction tests
+    test_scan_vulnerable.py# Asserts exact expected finding set + determinism against vuln_api
     test_scan_hardened.py  # Asserts zero findings against hardened routes
 ```
 
-### Planned CLI Workflow
+### CLI Workflow
 
 ```bash
 # Standard zero-configuration scan against an OpenAPI specification
@@ -213,7 +216,7 @@ AutoDIT is strictly a **vulnerability detection tool**, not an offensive exploit
 - **Non-Destructive Execution**: AutoDIT prioritizes safe, read-only requests. State-changing methods (`POST`, `PUT`, `DELETE`) require explicit flags and never execute destructive payloads.
 - **Bounded Rate Testing**: Rate-limit probing operates under strict burst limits (capped at 50 requests) to prevent inadvertent denial of service (DoS).
 - **Automated Secret Redaction**: Tokens, authorization headers, passwords, and detected keys are automatically sanitized prior to rendering reports or writing logs.
-- **Vulnerable API Isolation**: The bundled `testApp.py` / `vuln_api` is strictly intended for local regression testing and must never be bound to public interfaces.
+- **Vulnerable API Isolation**: The bundled `vuln_api` test server is strictly intended for local regression testing and must never be bound to public interfaces.
 
 ---
 
@@ -243,4 +246,4 @@ autodit/
 
 ## License
 
-This project is licensed under the GPLv3 License.
+This project is licensed under the GPL-3.0-or-later License.

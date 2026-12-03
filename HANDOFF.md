@@ -22,6 +22,18 @@ Use this file to coordinate work across multiple AI agents or sessions without s
 
 ## Handoff Notes
 
+### 2026-12-03 — Completed `P1-5` (Documentation Alignment)
+- **Completed**:
+  - Updated `README.md` Quickstart and Architecture sections to use `python -m vuln_api` and `autodit scan` CLI options (including multi-role and `--allow-state-changing` flags), and fixed the license badge/text to `GPL-3.0-or-later`.
+  - Reconciled severity levels in `AGENTS.md` to `CRITICAL / HIGH / MEDIUM / LOW`.
+  - Updated `HOW_IT_WORKS.md` with current `ScanConfig` fields, check behavior, and code-block formatting so `ruff format --check .` passes across all 39 files.
+- **Checks observed**:
+  - `.venv/bin/python -m pytest -q`: **75 passed** in 1.10s.
+  - `.venv/bin/ruff check .`: **All checks passed**.
+  - `.venv/bin/ruff format --check .`: **39 files already formatted**.
+  - `.venv/bin/python -m mypy src`: **Success: no issues found in 19 source files**.
+- **Recommended next tasks**: `P2-1` (`.pre-commit-hooks.yaml` & `.github/workflows/ci.yml`) and `P2-2` (deterministic severity summary counts in reports).
+
 ### 2026-12-03 — Completed `P1-4` (Live-Server Integration Tests Against `vuln_api`)
 - **Completed**:
   - Added background `uvicorn` live-server fixture `vuln_api_url` on an ephemeral `127.0.0.1` port in `tests/conftest.py`.

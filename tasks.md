@@ -100,7 +100,7 @@
   - Add a determinism test verifying two consecutive runs produce byte-identical JSON/Markdown output.
 
 ### `[P1-5]` Align documentation with current codebase & `AGENTS.md`
-- **Status**: `[ ]` Todo
+- **Status**: `[x]` Done
 - **Files**: `README.md`, `AGENTS.md`, `HOW_IT_WORKS.md`
 - **Dependencies**: `P0-1`
 - **Scope**:

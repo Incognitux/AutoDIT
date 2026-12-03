@@ -27,7 +27,7 @@ Three modules plus a test target. Keep boundaries clean; modules communicate thr
 - **Multi-Role State Simulation** (broken authentication / authorization): replay each endpoint under multiple identities (no token, low-privilege token, high-privilege token, another user's token) and compare responses. Flag unauthenticated access, privilege escalation, and BOLA/IDOR-style access.
 - **Heuristic Data Fingerprinting** (excessive data exposure): inspect JSON responses for sensitive fields and patterns (password hashes, tokens, API keys, emails, phone numbers, SSN-like and card-like patterns, internal IDs). Compare against what the OpenAPI response schema declares.
 - **Rate-limit probing** (unthrottled consumption): send a bounded burst and look for `429`, `Retry-After`, or `X-RateLimit-*` behavior.
-- **Threat Prioritization matrix**: combines findings per endpoint (e.g. missing auth + sensitive data exposure + no rate limit compounds to High). Output severities: **High / Medium / Low**.
+- **Threat Prioritization matrix**: combines findings per endpoint (e.g. missing auth + sensitive data exposure + no rate limit compounds to CRITICAL). Output severities: **CRITICAL / HIGH / MEDIUM / LOW**.
 
 GraphQL is **foundation-only** for now: scaffolding and interfaces are fine, full checks are out of scope.
 
