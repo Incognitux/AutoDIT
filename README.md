@@ -15,6 +15,7 @@
 - [Key Features & Detection Capabilities](#key-features--detection-capabilities)
 - [Detection Architecture & Terminology](#detection-architecture--terminology)
 - [Quickstart: Running AutoDIT](#quickstart-running-autodit)
+- [How to Use](#how-to-use)
 - [Architecture & CLI Workflow](#architecture--cli-workflow)
 - [Algorithmic Threat Prioritization](#algorithmic-threat-prioritization)
 - [Safety, Ethics & Security Guardrails](#safety-ethics--security-guardrails)
@@ -126,6 +127,88 @@ Severity Breakdown: CRITICAL: 0 | HIGH: 5 | MEDIUM: 0 | LOW: 0
 ### [HIGH] Missing Rate Limiting Detected (`RATE-001`)
 - **Endpoint**: `POST /api/v1/login`
 ```
+
+---
+
+## How to Use
+
+### Command Syntax
+
+```bash
+autodit scan <SPEC> [OPTIONS]
+```
+
+`<SPEC>` is the path to an OpenAPI 3.x YAML or JSON file.
+
+### CLI Options
+
+| Option | Default | Description |
+|---|---|---|
+| `--target TEXT` | `http://localhost:5050` | Base URL of the API to audit. |
+| `--allow-remote` | `false` | Permit scanning non-localhost / non-private targets. |
+| `--allow-state-changing` | `false` | Permit probing `POST`, `PUT`, `PATCH`, and `DELETE` endpoints. |
+| `--rate-burst INTEGER` | `50` | Bounded burst size for `RATE-001` (`1`–`50`). |
+| `--format [markdown\|json]` | `markdown` | Report output format. |
+| `--output FILE` | stdout | Write the rendered report to a file. |
+| `--fail-on [none\|low\|medium\|high\|critical]` | `none` | Exit with code `1` if any finding meets or exceeds this severity. |
+| `--token TEXT` | — | Bearer token for primary user role simulation. |
+| `--low-priv-token TEXT` | — | Bearer token for low-privilege role (BFLA detection). |
+| `--alt-user-token TEXT` | — | Bearer token for alternate user role (BOLA/IDOR detection). |
+| `--admin-token TEXT` | — | Bearer token for admin/high-privilege role. |
+| `--roles-file FILE` | — | JSON or YAML file defining custom multi-role contexts. |
+| `--include-timestamp` | `false` | Include a UTC timestamp (disables byte-identical determinism). |
+
+### Common Workflows
+
+1. **Zero-configuration local audit (read-only):**
+   ```bash
+   autodit scan openapi.yaml --target http://127.0.0.1:5050
+   ```
+
+2. **Full audit including `POST`/`PUT`/`PATCH`/`DELETE` routes:**
+   ```bash
+   autodit scan openapi.yaml --target http://127.0.0.1:5050 --allow-state-changing
+   ```
+
+3. **Multi-role BFLA / BOLA testing with `--roles-file`:**
+   Create a `roles.yaml` (or `.json`) file:
+   ```yaml
+   - name: low_priv
+     privilege: low
+     token: "<low-priv-jwt>"
+   - name: alt_user
+     privilege: user
+     token: "<other-user-jwt>"
+   - name: admin
+     privilege: high
+     token: "<admin-jwt>"
+   ```
+   Then run:
+   ```bash
+   autodit scan openapi.yaml --target http://127.0.0.1:5050 --roles-file roles.yaml
+   ```
+
+4. **CI/CD or pre-commit gate:**
+   ```bash
+   autodit scan openapi.yaml \
+     --target http://127.0.0.1:5050 \
+     --format json \
+     --output report.json \
+     --fail-on high
+   ```
+
+5. **Scanning a staging/remote environment:**
+   ```bash
+   autodit scan openapi.yaml --target https://staging.example.com --allow-remote
+   ```
+
+### Scan Status & Exit Codes
+
+- **Exit `0`**: Scan completed (`COMPLETED`) and no findings met `--fail-on`.
+- **Exit `1`**:
+  - Findings met or exceeded `--fail-on`.
+  - Scan could not complete cleanly (`FAILED` on connection/response failure, or `INCOMPLETE` on partial check errors).
+  - Invalid OpenAPI spec, invalid `--roles-file`, or remote target used without `--allow-remote`.
 
 ---
 
