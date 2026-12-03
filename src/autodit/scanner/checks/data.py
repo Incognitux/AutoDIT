@@ -135,7 +135,8 @@ class DataExposureCheck(BaseCheck):
                 isinstance(resp_headers, Mapping)
                 and "json" in str(resp_headers.get("content-type", "")).lower()
             )
-            if expects_json and response.status_code != 204:
+            looks_like_json_container = response.text.lstrip().startswith(("{", "["))
+            if expects_json and response.status_code != 204 and looks_like_json_container:
                 try:
                     json.loads(response.text)
                 except ValueError as exc:

@@ -172,3 +172,22 @@ def test_data_check_uses_role_headers_when_endpoint_requires_auth() -> None:
 
     assert len(findings) == 1
     assert findings[0].evidence.request_headers == {"Authorization": "[REDACTED]"}
+
+
+def test_data_check_handles_plain_text_response_even_with_json_content_type() -> None:
+    endpoint = Endpoint(
+        method="GET",
+        path="/api/v1/logout",
+        response_schemas={"200": {"description": "Logged out"}},
+    )
+    config = ScanConfig(target_url="http://127.0.0.1:5050")
+
+    mock_resp = MagicMock()
+    mock_resp.status_code = 200
+    mock_resp.headers = {"content-type": "application/json"}
+    mock_resp.text = "User logged out"
+
+    with patch("autodit.scanner.http_client.requests.Session.request", return_value=mock_resp):
+        findings = DataExposureCheck().run(endpoint, config)
+
+    assert findings == []
