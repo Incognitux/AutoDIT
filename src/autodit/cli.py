@@ -34,6 +34,19 @@ def cli() -> None:
     help="Explicitly permit scanning remote (non-localhost) targets.",
 )
 @click.option(
+    "--allow-state-changing",
+    is_flag=True,
+    default=False,
+    help="Explicitly permit scanning state-changing HTTP methods (POST/PUT/PATCH/DELETE).",
+)
+@click.option(
+    "--rate-burst",
+    type=click.IntRange(1, 50),
+    default=50,
+    show_default=True,
+    help="Bounded request burst size for rate-limit probing (max 50).",
+)
+@click.option(
     "--output",
     type=click.Path(dir_okay=False, path_type=Path),
     default=None,
@@ -84,6 +97,8 @@ def scan(
     spec: Path,
     target: str,
     allow_remote: bool,
+    allow_state_changing: bool,
+    rate_burst: int,
     output: Path | None,
     report_format: str,
     fail_on: str,
@@ -123,6 +138,8 @@ def scan(
         target_url=target,
         spec_path=spec,
         allow_remote=allow_remote,
+        allow_state_changing=allow_state_changing,
+        rate_limit_burst=rate_burst,
         roles=roles,
     )
 

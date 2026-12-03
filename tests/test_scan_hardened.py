@@ -56,7 +56,7 @@ def test_rate_limit_on_hardened_endpoint() -> None:
         path="/api/v1/hardened/login",
         auth_required=False,
     )
-    config = ScanConfig(target_url="http://127.0.0.1:5050")
+    config = ScanConfig(target_url="http://127.0.0.1:5050", allow_state_changing=True)
 
     mock_resp = MagicMock()
     mock_resp.status_code = 429

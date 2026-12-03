@@ -22,6 +22,20 @@ Use this file to coordinate work across multiple AI agents or sessions without s
 
 ## Handoff Notes
 
+### 2026-12-03 — Completed `P1-3` (`RATE-001` Header Detection & Read-Only Safety Guardrail)
+- **Completed**:
+  - Added `allow_state_changing: bool = False` and `rate_limit_burst: int = 50` to `ScanConfig` in `src/autodit/models.py`.
+  - Updated `run_scan()` in `src/autodit/scanner/engine.py` and `RateLimitCheck.run()` in `src/autodit/scanner/checks/rate.py` to skip state-changing methods (`POST`, `PUT`, `PATCH`, `DELETE`) unless `allow_state_changing=True`.
+  - Upgraded `RATE-001` to recognize `Retry-After`, `X-RateLimit-*`, and `RateLimit-*` headers, skip benign health/static endpoints (`/health`, `/metrics`, `/static/...`), resolve path params, and cap configurable bursts at 50 requests.
+  - Added `--allow-state-changing` and `--rate-burst` CLI flags in `src/autodit/cli.py`.
+  - Added unit tests in `tests/test_rate_limit.py`, updated `tests/test_models.py`, `tests/test_cli.py`, `tests/test_scan_vulnerable.py`, and `tests/test_scan_hardened.py`.
+- **Checks observed**:
+  - `.venv/bin/python -m pytest -q`: **73 passed** in 0.54s.
+  - `.venv/bin/ruff check .`: **All checks passed**.
+  - `.venv/bin/ruff format --check src tests vuln_api`: **33 files already formatted**.
+  - `.venv/bin/python -m mypy src`: **Success: no issues found in 19 source files**.
+- **Recommended next tasks**: `P1-4` (live-server integration tests against `vuln_api` and determinism verification).
+
 ### 2026-12-03 — Completed `P1-2` (`DATA-001` Schema Diffing, Fingerprints & Path-Param Resolution)
 - **Completed**:
   - Expanded `src/autodit/scanner/fingerprints.py` with `email`, `phone`, `api_key`, Luhn-validated `credit_card` (`is_valid_luhn`), deterministic `shannon_entropy` + `find_high_entropy_strings`, and JSON-aware `inspect_payload_for_sensitive_keys`.

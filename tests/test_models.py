@@ -42,5 +42,7 @@ def test_evidence_and_finding() -> None:
 def test_scan_config_defaults() -> None:
     config = ScanConfig(target_url="http://localhost:5050")
     assert not config.allow_remote
+    assert not config.allow_state_changing
+    assert config.rate_limit_burst == 50
     assert config.timeout == 5.0
     assert config.roles == []

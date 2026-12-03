@@ -65,5 +65,7 @@ class ScanConfig:
     target_url: str
     spec_path: Path | None = None
     allow_remote: bool = False
+    allow_state_changing: bool = False
+    rate_limit_burst: int = 50
     timeout: float = 5.0
     roles: list[RoleContext] = field(default_factory=list)

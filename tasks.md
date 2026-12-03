@@ -82,7 +82,7 @@
   - Compare returned JSON keys against `endpoint.response_schemas` (200/201 schema properties) to flag undeclared/excessive fields leaking beyond the spec.
 
 ### `[P1-3]` Upgrade `RATE-001` header detection & enforce read-only default safety guardrail
-- **Status**: `[ ]` Todo
+- **Status**: `[x]` Done
 - **Files**: `src/autodit/models.py`, `src/autodit/scanner/engine.py`, `src/autodit/scanner/checks/rate.py`, `src/autodit/cli.py`
 - **Dependencies**: `P0-1`
 - **Scope**:

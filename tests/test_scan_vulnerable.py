@@ -59,7 +59,7 @@ def test_rate_limit_on_vulnerable_login() -> None:
         path="/api/v1/login",
         auth_required=False,
     )
-    config = ScanConfig(target_url="http://127.0.0.1:5050")
+    config = ScanConfig(target_url="http://127.0.0.1:5050", allow_state_changing=True)
 
     mock_resp = MagicMock()
     mock_resp.status_code = 200

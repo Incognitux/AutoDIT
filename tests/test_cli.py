@@ -219,3 +219,31 @@ def test_cli_scan_invalid_roles_file_exits_nonzero(tmp_path: Path) -> None:
 
     assert result.exit_code != 0
     assert "Failed to load roles file" in result.output
+
+
+def test_cli_scan_state_changing_and_rate_burst_flags(tmp_path: Path) -> None:
+    spec = _sample_spec(tmp_path)
+    runner = CliRunner()
+    captured_configs = []
+
+    def _fake_run_scan(_endpoints: list[object], config: object) -> list[Finding]:
+        captured_configs.append(config)
+        return []
+
+    with patch("autodit.cli.run_scan", side_effect=_fake_run_scan):
+        result = runner.invoke(
+            cli,
+            [
+                "scan",
+                str(spec),
+                "--target",
+                "http://127.0.0.1:5050",
+                "--allow-state-changing",
+                "--rate-burst",
+                "15",
+            ],
+        )
+
+    assert result.exit_code == 0
+    assert captured_configs[0].allow_state_changing is True
+    assert captured_configs[0].rate_limit_burst == 15
