@@ -8,7 +8,9 @@ from urllib.parse import urlparse
 import requests
 
 DEFAULT_TIMEOUT = 5.0
+DEFAULT_UUID_PLACEHOLDER = "00000000-0000-4000-8000-000000000001"
 ALLOWED_LOCAL_HOSTNAMES = {"localhost", "127.0.0.1", "::1"}
+_PATH_PARAM_PATTERN = re.compile(r"\{([^}]+)\}")
 
 REDACT_HEADER_KEYS = {"authorization", "proxy-authorization", "token", "x-api-key"}
 REDACT_PATTERNS = [
@@ -51,6 +53,34 @@ def sanitize_headers(headers: dict[str, str]) -> dict[str, str]:
         else:
             sanitized[key] = value
     return sanitized
+
+
+def resolve_path_params(path: str, parameters: list[dict[str, Any]] | None = None) -> str:
+    """Resolve OpenAPI path template parameters deterministically using schema types."""
+    param_lookup: dict[str, dict[str, Any]] = {}
+    for param in parameters or []:
+        name = param.get("name")
+        if name and (param.get("in") == "path" or name not in param_lookup):
+            param_lookup[str(name)] = param
+
+    def _replace(match: re.Match[str]) -> str:
+        name = match.group(1)
+        param = param_lookup.get(name, {})
+        schema = param.get("schema", {}) if isinstance(param.get("schema"), dict) else {}
+        param_type = str(schema.get("type", "")).lower()
+        param_format = str(schema.get("format", "")).lower()
+
+        if param_format == "uuid":
+            return DEFAULT_UUID_PLACEHOLDER
+        if param_type in ("integer", "number"):
+            return "1"
+        if param_type == "boolean":
+            return "true"
+        if param_type == "string":
+            return "test"
+        return "1" if name == "id" or name.endswith("_id") else "test"
+
+    return _PATH_PARAM_PATTERN.sub(_replace, path)
 
 
 class SafeHttpClient:

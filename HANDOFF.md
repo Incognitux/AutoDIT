@@ -22,6 +22,20 @@ Use this file to coordinate work across multiple AI agents or sessions without s
 
 ## Handoff Notes
 
+### 2026-12-03 — Completed `P1-1` (Multi-Role State Simulation in `AUTH-001`)
+- **Completed**:
+  - Moved `RoleContext` (with `privilege` field) and added `roles: list[RoleContext]` on `ScanConfig` in `src/autodit/models.py`; re-exported `RoleContext` and added `PRIVILEGE_RANK` + `load_roles_file()` in `src/autodit/scanner/roles.py`.
+  - Added deterministic `resolve_path_params()` helper in `src/autodit/scanner/http_client.py`.
+  - Upgraded `AuthCheck.run()` in `src/autodit/scanner/checks/auth.py` to flag unauthenticated `2xx` responses, simulate multi-role BFLA/privilege escalation and BOLA/IDOR cross-tenant access, and redact `Evidence.request_headers` via `sanitize_headers()`.
+  - Added optional `--token`, `--low-priv-token`, `--alt-user-token`, `--admin-token`, and `--roles-file` CLI flags in `src/autodit/cli.py`.
+  - Added positive/negative multi-role and CLI role tests in `tests/test_roles.py`, `tests/test_models.py`, and `tests/test_cli.py`.
+- **Checks observed**:
+  - `.venv/bin/python -m pytest -q`: **49 passed** in 0.51s.
+  - `.venv/bin/ruff check .`: **All checks passed**.
+  - `.venv/bin/ruff format --check src tests vuln_api`: **32 files already formatted**.
+  - `.venv/bin/python -m mypy src`: **Success: no issues found in 19 source files**.
+- **Recommended next tasks**: `P1-2` (`DATA-001` schema diffing, expanded fingerprints & path-param resolution).
+
 ### 2026-12-01 — Completed `P0-3` (Reconcile `vuln_api/app.py` & Add Hardened Login)
 - **Completed**:
   - Restored `response_model=None` on the 4 `JSONResponse | dict` routes in `vuln_api/app.py` (fixing `FastAPIError` on startup).

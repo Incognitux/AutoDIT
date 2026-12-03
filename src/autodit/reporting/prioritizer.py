@@ -73,8 +73,8 @@ def prioritize_findings(findings: list[Finding]) -> list[Finding]:
                 )
             )
 
-    # Sort deterministically: severity (Critical -> High -> Medium -> Low), endpoint, check_id
+    # Sort deterministically: severity (Critical -> High -> Medium -> Low), endpoint, check_id, title
     return sorted(
         prioritized,
-        key=lambda f: (SEVERITY_ORDER.get(f.severity, 99), f.endpoint, f.check_id),
+        key=lambda f: (SEVERITY_ORDER.get(f.severity, 99), f.endpoint, f.check_id, f.title),
     )

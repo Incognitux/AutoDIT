@@ -44,8 +44,26 @@ class Finding:
 
 
 @dataclass
+class RoleContext:
+    """Authentication and identity context for role simulation."""
+
+    name: str
+    token: str | None = None
+    headers: dict[str, str] = field(default_factory=dict)
+    privilege: str = "user"
+
+    def get_headers(self) -> dict[str, str]:
+        """Generate headers including Authorization if token exists."""
+        merged = dict(self.headers)
+        if self.token:
+            merged["Authorization"] = f"Bearer {self.token}"
+        return merged
+
+
+@dataclass
 class ScanConfig:
     target_url: str
     spec_path: Path | None = None
     allow_remote: bool = False
     timeout: float = 5.0
+    roles: list[RoleContext] = field(default_factory=list)

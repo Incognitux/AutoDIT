@@ -60,7 +60,7 @@
 ## Priority 1 — Core Detection Depth, Safety & Verification
 
 ### `[P1-1]` Implement true Multi-Role State Simulation in `AUTH-001`
-- **Status**: `[ ]` Todo
+- **Status**: `[x]` Done
 - **Files**: `src/autodit/models.py`, `src/autodit/scanner/roles.py`, `src/autodit/scanner/checks/auth.py`, `src/autodit/cli.py`, `tests/test_roles.py`
 - **Dependencies**: `P0-1`
 - **Scope**:

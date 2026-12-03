@@ -43,3 +43,4 @@ def test_scan_config_defaults() -> None:
     config = ScanConfig(target_url="http://localhost:5050")
     assert not config.allow_remote
     assert config.timeout == 5.0
+    assert config.roles == []

@@ -18,5 +18,5 @@ def run_scan(endpoints: list[Endpoint], config: ScanConfig) -> list[Finding]:
             findings = check.run(endpoint, config)
             all_findings.extend(findings)
 
-    # Sort findings deterministically by endpoint and check ID
-    return sorted(all_findings, key=lambda f: (f.endpoint, f.check_id))
+    # Sort findings deterministically by endpoint, check ID, and title
+    return sorted(all_findings, key=lambda f: (f.endpoint, f.check_id, f.title))

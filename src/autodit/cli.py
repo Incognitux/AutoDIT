@@ -5,11 +5,12 @@ from pathlib import Path
 import click
 
 from autodit.ingestion.parser import parse_openapi_spec
-from autodit.models import ScanConfig, Severity
+from autodit.models import RoleContext, ScanConfig, Severity
 from autodit.reporting.prioritizer import SEVERITY_ORDER, prioritize_findings
 from autodit.reporting.renderers import render_json, render_markdown
 from autodit.scanner.engine import run_scan
 from autodit.scanner.http_client import is_local_or_private_target
+from autodit.scanner.roles import load_roles_file
 
 
 @click.group()
@@ -53,6 +54,32 @@ def cli() -> None:
     show_default=True,
     help="Exit with code 1 if any finding meets or exceeds this severity.",
 )
+@click.option(
+    "--token",
+    default=None,
+    help="Optional bearer token for primary user role simulation.",
+)
+@click.option(
+    "--low-priv-token",
+    default=None,
+    help="Optional bearer token for low-privilege role (BFLA detection).",
+)
+@click.option(
+    "--alt-user-token",
+    default=None,
+    help="Optional bearer token for alternate user role (BOLA/IDOR detection).",
+)
+@click.option(
+    "--admin-token",
+    default=None,
+    help="Optional bearer token for admin/high-privilege role.",
+)
+@click.option(
+    "--roles-file",
+    type=click.Path(exists=True, dir_okay=False, path_type=Path),
+    default=None,
+    help="Optional JSON/YAML file defining multi-role contexts.",
+)
 def scan(
     spec: Path,
     target: str,
@@ -60,6 +87,11 @@ def scan(
     output: Path | None,
     report_format: str,
     fail_on: str,
+    token: str | None,
+    low_priv_token: str | None,
+    alt_user_token: str | None,
+    admin_token: str | None,
+    roles_file: Path | None,
 ) -> None:
     """Scan an API target against an OpenAPI specification."""
     if not allow_remote and not is_local_or_private_target(target):
@@ -72,10 +104,26 @@ def scan(
     except Exception as exc:
         raise click.ClickException(f"Failed to parse OpenAPI spec '{spec}': {exc}") from exc
 
+    roles: list[RoleContext] = []
+    if roles_file is not None:
+        try:
+            roles.extend(load_roles_file(roles_file))
+        except Exception as exc:
+            raise click.ClickException(f"Failed to load roles file '{roles_file}': {exc}") from exc
+    if token:
+        roles.append(RoleContext(name="user", token=token, privilege="user"))
+    if low_priv_token:
+        roles.append(RoleContext(name="low_priv", token=low_priv_token, privilege="low"))
+    if alt_user_token:
+        roles.append(RoleContext(name="alt_user", token=alt_user_token, privilege="alt_user"))
+    if admin_token:
+        roles.append(RoleContext(name="admin", token=admin_token, privilege="admin"))
+
     config = ScanConfig(
         target_url=target,
         spec_path=spec,
         allow_remote=allow_remote,
+        roles=roles,
     )
 
     raw_findings = run_scan(endpoints, config)

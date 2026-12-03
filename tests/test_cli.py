@@ -153,3 +153,69 @@ def test_cli_scan_invalid_spec_exits_nonzero(tmp_path: Path) -> None:
 
     assert result.exit_code != 0
     assert "Failed to parse OpenAPI spec" in result.output
+
+
+def test_cli_scan_passes_role_tokens_and_roles_file(tmp_path: Path) -> None:
+    spec = _sample_spec(tmp_path)
+    roles_file = tmp_path / "roles.json"
+    roles_file.write_text('[{"name": "extra", "token": "ext-tok", "privilege": "low"}]')
+    runner = CliRunner()
+    captured_configs = []
+
+    def _fake_run_scan(_endpoints: list[object], config: object) -> list[Finding]:
+        captured_configs.append(config)
+        return []
+
+    with patch("autodit.cli.run_scan", side_effect=_fake_run_scan):
+        result = runner.invoke(
+            cli,
+            [
+                "scan",
+                str(spec),
+                "--target",
+                "http://127.0.0.1:5050",
+                "--token",
+                "tok-user",
+                "--low-priv-token",
+                "tok-low",
+                "--alt-user-token",
+                "tok-alt",
+                "--admin-token",
+                "tok-admin",
+                "--roles-file",
+                str(roles_file),
+            ],
+        )
+
+    assert result.exit_code == 0
+    assert len(captured_configs) == 1
+    roles = captured_configs[0].roles
+    assert [(r.name, r.privilege) for r in roles] == [
+        ("extra", "low"),
+        ("user", "user"),
+        ("low_priv", "low"),
+        ("alt_user", "alt_user"),
+        ("admin", "admin"),
+    ]
+
+
+def test_cli_scan_invalid_roles_file_exits_nonzero(tmp_path: Path) -> None:
+    spec = _sample_spec(tmp_path)
+    bad_roles = tmp_path / "bad_roles.json"
+    bad_roles.write_text('{"not": "a list"}', encoding="utf-8")
+    runner = CliRunner()
+
+    result = runner.invoke(
+        cli,
+        [
+            "scan",
+            str(spec),
+            "--target",
+            "http://127.0.0.1:5050",
+            "--roles-file",
+            str(bad_roles),
+        ],
+    )
+
+    assert result.exit_code != 0
+    assert "Failed to load roles file" in result.output
