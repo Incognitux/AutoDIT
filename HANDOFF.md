@@ -22,6 +22,18 @@ Use this file to coordinate work across multiple AI agents or sessions without s
 
 ## Handoff Notes
 
+### 2026-12-03 — Completed `P1-4` (Live-Server Integration Tests Against `vuln_api`)
+- **Completed**:
+  - Added background `uvicorn` live-server fixture `vuln_api_url` on an ephemeral `127.0.0.1` port in `tests/conftest.py`.
+  - Added `X-RateLimit-Limit` / `X-RateLimit-Remaining` headers to `/api/v1/hardened/users/{user_id}` and `/api/v1/hardened/admin/dashboard` in `vuln_api/app.py`, and declared the `200` schema on `/api/v1/hardened/users/{user_id}` in `vuln_api/openapi.yaml`.
+  - Added `test_live_scan_vulnerable_routes_exact_findings_and_determinism` in `tests/test_scan_vulnerable.py` (asserting exact 5 findings + byte-identical JSON/Markdown output across consecutive runs) and `test_live_scan_hardened_routes_produce_zero_findings` in `tests/test_scan_hardened.py` (asserting 0 findings on all 3 hardened routes).
+- **Checks observed**:
+  - `.venv/bin/python -m pytest -v`: **75 passed** in 1.07s.
+  - `.venv/bin/ruff check .`: **All checks passed**.
+  - `.venv/bin/ruff format --check src tests vuln_api`: **33 files already formatted**.
+  - `.venv/bin/python -m mypy src`: **Success: no issues found in 19 source files**.
+- **Recommended next tasks**: `P1-5` (align documentation in `README.md`, `AGENTS.md`, and `HOW_IT_WORKS.md` with current codebase).
+
 ### 2026-12-03 — Completed `P1-3` (`RATE-001` Header Detection & Read-Only Safety Guardrail)
 - **Completed**:
   - Added `allow_state_changing: bool = False` and `rate_limit_burst: int = 50` to `ScanConfig` in `src/autodit/models.py`.

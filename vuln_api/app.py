@@ -79,30 +79,52 @@ HARDENED_RATE_LIMIT_WINDOW_S = 60.0
 _HARDENED_LOGIN_HITS: list[float] = []
 
 
+HARDENED_RATE_LIMIT_HEADERS = {
+    "X-RateLimit-Limit": "100",
+    "X-RateLimit-Remaining": "99",
+}
+
+
 @app.get("/api/v1/hardened/users/{user_id}", response_model=None)
-def get_hardened_user_profile(user_id: int) -> dict[str, object] | JSONResponse:
+def get_hardened_user_profile(user_id: int) -> JSONResponse:
     user = USERS_DB.get(user_id)
     if not user:
-        return JSONResponse(status_code=404, content={"error": "User not found"})
-    # Only return sanitized, public attributes:
-    return {
-        "id": user["id"],
-        "username": user["username"],
-        "email": user["email"],
-        "role": user["role"],
-    }
+        return JSONResponse(
+            status_code=404,
+            content={"error": "User not found"},
+            headers=HARDENED_RATE_LIMIT_HEADERS,
+        )
+    # Only return sanitized, public attributes with rate-limit headers:
+    return JSONResponse(
+        status_code=200,
+        content={
+            "id": user["id"],
+            "username": user["username"],
+            "email": user["email"],
+            "role": user["role"],
+        },
+        headers=HARDENED_RATE_LIMIT_HEADERS,
+    )
 
 
 @app.get("/api/v1/hardened/admin/dashboard", response_model=None)
-def hardened_admin_dashboard(request: Request) -> dict[str, object] | JSONResponse:
+def hardened_admin_dashboard(request: Request) -> JSONResponse:
     auth_header = request.headers.get("Authorization") or request.headers.get("Authentication")
     if not auth_header or not auth_header.startswith("Bearer "):
-        return JSONResponse(status_code=401, content={"error": "Unauthorized: Token missing"})
+        return JSONResponse(
+            status_code=401,
+            content={"error": "Unauthorized: Token missing"},
+            headers=HARDENED_RATE_LIMIT_HEADERS,
+        )
 
-    return {
-        "message": "Welcome to the admin dashboard",
-        "sensitive_metrics": {"total_revenue": 450000},
-    }
+    return JSONResponse(
+        status_code=200,
+        content={
+            "message": "Welcome to the admin dashboard",
+            "sensitive_metrics": {"total_revenue": 450000},
+        },
+        headers=HARDENED_RATE_LIMIT_HEADERS,
+    )
 
 
 @app.post("/api/v1/hardened/login", response_model=None)

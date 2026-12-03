@@ -1,10 +1,17 @@
 """Pytest fixtures and shared configuration."""
 
+import socket
+import threading
+import time
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+import requests
+import uvicorn
 
 from autodit.models import Endpoint, Evidence, Finding, ScanConfig, Severity
+from vuln_api import app as vuln_app_module
 
 
 @pytest.fixture
@@ -53,3 +60,46 @@ def sample_finding() -> Finding:
 def scan_config() -> ScanConfig:
     """Return default ScanConfig."""
     return ScanConfig(target_url="http://127.0.0.1:5050", allow_remote=False)
+
+
+def _find_free_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind(("127.0.0.1", 0))
+        return int(sock.getsockname()[1])
+
+
+@pytest.fixture
+def vuln_api_url() -> Iterator[str]:
+    """Run vuln_api in a local background uvicorn server on an ephemeral port."""
+    vuln_app_module._HARDENED_LOGIN_HITS.clear()
+    port = _find_free_port()
+    config = uvicorn.Config(
+        vuln_app_module.app,
+        host="127.0.0.1",
+        port=port,
+        log_level="error",
+    )
+    server = uvicorn.Server(config)
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+
+    base_url = f"http://127.0.0.1:{port}"
+    deadline = time.monotonic() + 5.0
+    while time.monotonic() < deadline:
+        try:
+            resp = requests.get(f"{base_url}/api/v1/health", timeout=0.5)
+            if resp.status_code == 200:
+                break
+        except requests.RequestException:
+            time.sleep(0.05)
+    else:
+        server.should_exit = True
+        thread.join(timeout=2.0)
+        raise RuntimeError("vuln_api test server failed to become ready within 5s")
+
+    try:
+        yield base_url
+    finally:
+        server.should_exit = True
+        thread.join(timeout=5.0)
+        vuln_app_module._HARDENED_LOGIN_HITS.clear()

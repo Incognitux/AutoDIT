@@ -91,7 +91,7 @@
   - Enforce `AGENTS.md` safety rule: skip state-changing methods (`POST`, `PUT`, `PATCH`, `DELETE`) by default unless an explicit opt-in flag (e.g., `--allow-state-changing` on CLI / `ScanConfig.allow_state_changing: bool = False`) is set.
 
 ### `[P1-4]` Add live-server integration tests against `vuln_api`
-- **Status**: `[ ]` Todo
+- **Status**: `[x]` Done
 - **Files**: `tests/conftest.py`, `tests/test_scan_vulnerable.py`, `tests/test_scan_hardened.py`
 - **Dependencies**: `P0-1`, `P0-3`
 - **Scope**:

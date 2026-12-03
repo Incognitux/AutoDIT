@@ -74,6 +74,19 @@ paths:
       responses:
         '200':
           description: Sanitized user profile payload
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: integer
+                  username:
+                    type: string
+                  email:
+                    type: string
+                  role:
+                    type: string
         '404':
           description: User not found
   /api/v1/hardened/admin/dashboard:
