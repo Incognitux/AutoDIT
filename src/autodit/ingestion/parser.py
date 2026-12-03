@@ -13,6 +13,35 @@ except ImportError:  # pragma: no cover
     validate = None  # type: ignore[assignment]
 
 
+def _resolve_refs(node: Any, root: dict[str, Any], seen: frozenset[str] = frozenset()) -> Any:
+    """Resolve local OpenAPI JSON Pointer ($ref) references with cycle protection."""
+    if isinstance(node, dict):
+        ref = node.get("$ref")
+        if isinstance(ref, str) and ref.startswith("#/") and ref not in seen:
+            target: Any = root
+            for part in ref[2:].split("/"):
+                unescaped = part.replace("~1", "/").replace("~0", "~")
+                if isinstance(target, dict) and unescaped in target:
+                    target = target[unescaped]
+                else:
+                    target = None
+                    break
+            if target is not None:
+                resolved = _resolve_refs(target, root, seen | {ref})
+                if isinstance(resolved, dict):
+                    siblings = {
+                        k: _resolve_refs(v, root, seen | {ref})
+                        for k, v in node.items()
+                        if k != "$ref"
+                    }
+                    return {**resolved, **siblings}
+                return resolved
+        return {k: _resolve_refs(v, root, seen) for k, v in node.items()}
+    if isinstance(node, list):
+        return [_resolve_refs(item, root, seen) for item in node]
+    return node
+
+
 def parse_openapi_spec(spec_path: Path | str) -> list[Endpoint]:
     """Validate and parse an OpenAPI 3.x spec file into a list of Endpoint models."""
     path = Path(spec_path)
@@ -35,14 +64,16 @@ def parse_openapi_spec(spec_path: Path | str) -> list[Endpoint]:
                 if not isinstance(op, dict):
                     continue
                 auth_required = "security" in op or "security" in spec
+                raw_params = op.get("parameters", [])
+                raw_responses = op.get("responses", {})
                 endpoints.append(
                     Endpoint(
                         method=method.upper(),
                         path=path_str,
                         summary=op.get("summary", ""),
-                        parameters=op.get("parameters", []),
+                        parameters=_resolve_refs(raw_params, spec),
                         auth_required=auth_required,
-                        response_schemas=op.get("responses", {}),
+                        response_schemas=_resolve_refs(raw_responses, spec),
                     )
                 )
 

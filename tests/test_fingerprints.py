@@ -4,7 +4,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from autodit.models import Endpoint, ScanConfig
+from autodit.models import Endpoint, RoleContext, ScanConfig
 from autodit.scanner.checks.data import DataExposureCheck
 from autodit.scanner.fingerprints import (
     find_high_entropy_strings,
@@ -133,3 +133,42 @@ def test_data_check_schema_diffing_flags_undeclared_and_allows_declared() -> Non
 
     assert len(findings) == 1
     assert "undeclared_field:internal_note" in findings[0].description
+
+
+def test_luhn_ignores_unix_ms_timestamp_and_entropy_handles_base64_padding() -> None:
+    # 1733223456782 passes raw Luhn math but starts with '1' (not ISO 7812 card prefix)
+    assert not is_valid_luhn("1733223456782")
+    assert find_sensitive_matches('{"timestamp": 1733223456782}') == []
+
+    # Base64-padded high-entropy secret ending with '=='
+    assert find_high_entropy_strings('{"key": "xK9mP2vQ8rL4nT7wZ1bC6yF=="}') == [
+        "high_entropy_secret"
+    ]
+
+    # Prose containing word 'secret' without key-value delimiter should not false-positive
+    assert inspect_payload_for_sensitive_keys("This secret message is plain text.") == []
+
+
+def test_data_check_uses_role_headers_when_endpoint_requires_auth() -> None:
+    endpoint = Endpoint(method="GET", path="/api/v1/protected/profile", auth_required=True)
+    config = ScanConfig(
+        target_url="http://127.0.0.1:5050",
+        roles=[RoleContext(name="user", token="secret-user-jwt", privilege="user")],
+    )
+
+    def _fake_request(_self: object, _method: str, _url: str, **kwargs: object) -> MagicMock:
+        headers = kwargs.get("headers") or {}
+        resp = MagicMock()
+        if not headers:
+            resp.status_code = 401
+            resp.text = '{"error": "Unauthorized"}'
+            return resp
+        resp.status_code = 200
+        resp.text = '{"username": "alice", "ssn": "123-45-6789"}'
+        return resp
+
+    with patch("autodit.scanner.http_client.requests.Session.request", new=_fake_request):
+        findings = DataExposureCheck().run(endpoint, config)
+
+    assert len(findings) == 1
+    assert findings[0].evidence.request_headers == {"Authorization": "[REDACTED]"}

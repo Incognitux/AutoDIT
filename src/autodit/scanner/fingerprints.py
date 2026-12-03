@@ -34,13 +34,17 @@ _SENSITIVE_KEYS = {
     "access_token",
     "refresh_token",
 }
-_ENTROPY_TOKEN_PATTERN = re.compile(r"\b[A-Za-z0-9+/=_-]{20,}\b")
+_ENTROPY_TOKEN_PATTERN = re.compile(
+    r"(?<![A-Za-z0-9+/=_-])[A-Za-z0-9+/=_-]{20,}(?![A-Za-z0-9+/=_-])"
+)
 
 
 def is_valid_luhn(number_str: str) -> bool:
-    """Validate a digit sequence using the Luhn checksum algorithm."""
+    """Validate a payment-card digit sequence using ISO/IEC 7812 prefix and Luhn checksum."""
     digits = [int(ch) for ch in number_str if ch.isdigit()]
     if not 13 <= len(digits) <= 19:
+        return False
+    if digits[0] not in (3, 4, 5, 6):
         return False
     if len(set(digits)) == 1:
         return False
@@ -132,6 +136,6 @@ def inspect_payload_for_sensitive_keys(data: str) -> list[str]:
 
     lowered = data.lower()
     for key in _SENSITIVE_KEYS:
-        if f'"{key}"' in lowered or f"'{key}'" in lowered or key in lowered:
+        if re.search(rf"""(?:["']{re.escape(key)}["']|\b{re.escape(key)}\b)\s*[:=]""", lowered):
             detected.add(key)
     return sorted(detected)

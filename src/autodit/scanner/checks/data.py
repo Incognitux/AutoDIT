@@ -12,7 +12,13 @@ from autodit.scanner.fingerprints import (
     find_sensitive_matches,
     inspect_payload_for_sensitive_keys,
 )
-from autodit.scanner.http_client import SafeHttpClient, redact_secrets, resolve_path_params
+from autodit.scanner.http_client import (
+    SafeHttpClient,
+    redact_secrets,
+    resolve_path_params,
+    sanitize_headers,
+)
+from autodit.scanner.roles import PRIVILEGE_RANK
 
 
 def _collect_schema_properties(schema: Any) -> set[str]:
@@ -103,7 +109,25 @@ class DataExposureCheck(BaseCheck):
         url = f"{config.target_url.rstrip('/')}/{resolved_path.lstrip('/')}"
 
         try:
+            req_headers: dict[str, str] = {}
             response = client.request(endpoint.method, url)
+            if response.status_code in (401, 403) and config.roles:
+                auth_roles = sorted(
+                    (
+                        r
+                        for r in config.roles
+                        if r.privilege != "anonymous" and (bool(r.token) or bool(r.headers))
+                    ),
+                    key=lambda r: (-PRIVILEGE_RANK.get(r.privilege, 0), r.name),
+                )
+                for role in auth_roles:
+                    candidate_headers = role.get_headers()
+                    candidate_resp = client.request(endpoint.method, url, headers=candidate_headers)
+                    if 200 <= candidate_resp.status_code < 300:
+                        response = candidate_resp
+                        req_headers = candidate_headers
+                        break
+
             if 200 <= response.status_code < 300:
                 declared_props = extract_declared_properties(
                     endpoint.response_schemas, response.status_code
@@ -134,6 +158,7 @@ class DataExposureCheck(BaseCheck):
                             evidence=Evidence(
                                 request_method=endpoint.method,
                                 request_url=url,
+                                request_headers=sanitize_headers(req_headers),
                                 response_status=response.status_code,
                                 response_body_excerpt=redact_secrets(response.text[:200]),
                             ),
