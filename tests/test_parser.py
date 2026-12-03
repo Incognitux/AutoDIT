@@ -64,3 +64,83 @@ components:
     endpoints = parse_openapi_spec(spec_file)
     assert len(endpoints) == 1
     assert extract_declared_properties(endpoints[0].response_schemas, 200) == {"id", "username"}
+
+
+def test_parse_security_empty_override_and_path_level_parameters(tmp_path: Path) -> None:
+    spec_file = tmp_path / "override_spec.yaml"
+    spec_file.write_text(
+        """
+openapi: 3.0.3
+info:
+  title: Override API
+  version: 1.0.0
+security:
+  - BearerAuth: []
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+  schemas:
+    Node:
+      type: object
+      properties:
+        id:
+          type: string
+        child:
+          $ref: '#/components/schemas/Node'
+paths:
+  /api/v1/orgs/{org_id}/public:
+    parameters:
+      - name: org_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      - name: filter
+        in: query
+        schema:
+          type: string
+    get:
+      summary: Public override
+      security: []
+      parameters:
+        - name: filter
+          in: query
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Node'
+  /api/v1/orgs/{org_id}/private:
+    parameters:
+      - name: org_id
+        in: path
+        required: true
+        schema:
+          type: integer
+    get:
+      summary: Inherits top-level security
+      responses:
+        '200':
+          description: OK
+""".strip(),
+        encoding="utf-8",
+    )
+    endpoints = parse_openapi_spec(spec_file)
+    assert len(endpoints) == 2
+
+    priv_ep = next(e for e in endpoints if e.path.endswith("/private"))
+    pub_ep = next(e for e in endpoints if e.path.endswith("/public"))
+
+    assert priv_ep.auth_required is True
+    assert pub_ep.auth_required is False
+    assert {p["name"]: p["schema"]["type"] for p in pub_ep.parameters} == {
+        "org_id": "integer",
+        "filter": "integer",
+    }
+    assert extract_declared_properties(pub_ep.response_schemas, 200) == {"id", "child"}

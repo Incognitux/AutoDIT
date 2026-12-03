@@ -37,6 +37,23 @@ def test_data_exposure_on_hardened_user_profile() -> None:
         method="GET",
         path="/api/v1/hardened/users/{user_id}",
         auth_required=False,
+        response_schemas={
+            "200": {
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "id": {"type": "integer"},
+                                "username": {"type": "string"},
+                                "email": {"type": "string"},
+                                "role": {"type": "string"},
+                            },
+                        }
+                    }
+                }
+            }
+        },
     )
     config = ScanConfig(target_url="http://127.0.0.1:5050")
 

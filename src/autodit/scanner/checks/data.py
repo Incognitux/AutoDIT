@@ -16,8 +16,11 @@ from autodit.scanner.http_client import (
     redact_secrets,
     resolve_path_params,
     sanitize_headers,
+    use_http_client,
 )
 from autodit.scanner.roles import PRIVILEGE_RANK
+
+MAX_INSPECT_CHARS = 1_000_000
 
 
 def _collect_schema_properties(schema: Any) -> set[str]:
@@ -30,8 +33,11 @@ def _collect_schema_properties(schema: Any) -> set[str]:
     if isinstance(raw_props, dict):
         props.update(str(k) for k in raw_props)
 
-    for sub in schema.get("allOf", []):
-        props.update(_collect_schema_properties(sub))
+    for keyword in ("allOf", "oneOf", "anyOf"):
+        variants = schema.get(keyword)
+        if isinstance(variants, list):
+            for sub in variants:
+                props.update(_collect_schema_properties(sub))
 
     if "items" in schema:
         props.update(_collect_schema_properties(schema["items"]))
@@ -99,32 +105,38 @@ class DataExposureCheck(BaseCheck):
         "Filter and serialize response models strictly to omit internal fields, hashes, and PII."
     )
 
-    def run(self, endpoint: Endpoint, config: ScanConfig) -> list[Finding]:
+    def run(
+        self,
+        endpoint: Endpoint,
+        config: ScanConfig,
+        client: SafeHttpClient | None = None,
+    ) -> list[Finding]:
         """Perform heuristic data fingerprinting and schema diffing on endpoint responses."""
         findings: list[Finding] = []
-        client = SafeHttpClient(allow_remote=config.allow_remote, timeout=config.timeout)
-
         resolved_path = resolve_path_params(endpoint.path, endpoint.parameters)
         url = f"{config.target_url.rstrip('/')}/{resolved_path.lstrip('/')}"
 
         req_headers: dict[str, str] = {}
-        response = client.request(endpoint.method, url)
-        if response.status_code in (401, 403) and config.roles:
-            auth_roles = sorted(
-                (
-                    r
-                    for r in config.roles
-                    if r.privilege != "anonymous" and (bool(r.token) or bool(r.headers))
-                ),
-                key=lambda r: (-PRIVILEGE_RANK.get(r.privilege, 0), r.name),
-            )
-            for role in auth_roles:
-                candidate_headers = role.get_headers()
-                candidate_resp = client.request(endpoint.method, url, headers=candidate_headers)
-                if 200 <= candidate_resp.status_code < 300:
-                    response = candidate_resp
-                    req_headers = candidate_headers
-                    break
+        with use_http_client(config, client) as http_client:
+            response = http_client.request(endpoint.method, url)
+            if response.status_code in (401, 403) and config.roles:
+                auth_roles = sorted(
+                    (
+                        r
+                        for r in config.roles
+                        if r.privilege != "anonymous" and (bool(r.token) or bool(r.headers))
+                    ),
+                    key=lambda r: (-PRIVILEGE_RANK.get(r.privilege, 0), r.name),
+                )
+                for role in auth_roles:
+                    candidate_headers = role.get_headers()
+                    candidate_resp = http_client.request(
+                        endpoint.method, url, headers=candidate_headers
+                    )
+                    if 200 <= candidate_resp.status_code < 300:
+                        response = candidate_resp
+                        req_headers = candidate_headers
+                        break
 
         if 200 <= response.status_code < 300:
             declared_props = extract_declared_properties(
@@ -141,15 +153,14 @@ class DataExposureCheck(BaseCheck):
                 except ValueError as exc:
                     raise ValueError(f"Malformed JSON response from '{url}': {exc}") from exc
 
-            pattern_matches = find_sensitive_matches(response.text)
-            if "email" in pattern_matches and (
-                not declared_props or "email" in {p.lower() for p in declared_props}
-            ):
+            inspected_text = response.text[:MAX_INSPECT_CHARS]
+            pattern_matches = find_sensitive_matches(inspected_text)
+            if "email" in pattern_matches and "email" in {p.lower() for p in declared_props}:
                 pattern_matches = [m for m in pattern_matches if m != "email"]
 
-            key_matches = inspect_payload_for_sensitive_keys(response.text)
-            entropy_matches = find_high_entropy_strings(response.text)
-            schema_diffs = find_undeclared_fields(response.text, declared_props)
+            key_matches = inspect_payload_for_sensitive_keys(inspected_text)
+            entropy_matches = find_high_entropy_strings(inspected_text)
+            schema_diffs = find_undeclared_fields(inspected_text, declared_props)
             all_matches = sorted(
                 set(pattern_matches + key_matches + entropy_matches + schema_diffs)
             )
@@ -159,7 +170,7 @@ class DataExposureCheck(BaseCheck):
                     Finding(
                         check_id=self.check_id,
                         endpoint=f"{endpoint.method} {endpoint.path}",
-                        severity=Severity.HIGH,
+                        severity=Severity.MEDIUM,
                         title="Excessive Data Exposure Detected",
                         description=(
                             f"Sensitive data patterns/keys ({', '.join(all_matches)}) detected in response payload."

@@ -20,14 +20,14 @@ AutoDIT is a **deterministic, zero-configuration API security auditing engine** 
                      +---------+----------+
                                |
                                v
-+------------------+ +--------------------+
-|  Target Base URL | |     scanner/       |  Deterministic Execution
-|  (Localhost/API) | |   (engine.py)      |  - SafeHttpClient (Timeouts, Host checks)
-+--------+---------+ +---------+----------+  - BaseCheck Registry:
-         |                     |               * AUTH-001 (Multi-role auth)
-         +----------+----------+               * DATA-001 (Data fingerprinting)
-                    |                          * RATE-001 (Rate-limit probing)
-                    v
++------------------+ +--------------------+  - SafeHttpClient (Timeouts, Host checks)
+|  Target Base URL | |     scanner/       |  - BaseCheck Registry:
+|  (Localhost/API) | |   (engine.py)      |    * AUTH-001 (Multi-role auth)
++--------+---------+ +---------+----------+    * CORS-001 (Permissive CORS)
+         |                     |               * DATA-001 (Data fingerprinting)
+         +----------+----------+               * HEADERS-001 (Security headers)
+                    |                          * INPUT-001 (OpenAPI params)
+                    v                          * RATE-001 (Rate-limit probing)
           +--------------------+
           |    Raw Findings    |  Typed Finding objects with concrete evidence
           +---------+----------+
@@ -41,7 +41,7 @@ AutoDIT is a **deterministic, zero-configuration API security auditing engine** 
                     v
           +--------------------+
           |    renderers.py    |  Structured output:
-          |  (Markdown / JSON) |  - Console summary / report.md / report.json
+          | (MD / JSON / SARIF)|  - Console summary / report.md / .json / .sarif
           +--------------------+
 ```
 
@@ -71,6 +71,7 @@ autodit/
 │       ├── models.py           # Typed dataclasses: Endpoint, Finding, Evidence, Severity, ScanConfig
 │       ├── ingestion/
 │       │   ├── __init__.py
+│       │   ├── graphql.py      # Foundation-only GraphQL SDL stub
 │       │   └── parser.py       # OpenAPI 3.x schema parser & validator
 │       ├── scanner/
 │       │   ├── __init__.py
@@ -82,12 +83,15 @@ autodit/
 │       │   └── checks/         # Independent check plugins
 │       │       ├── __init__.py
 │       │       ├── auth.py     # AUTH-001 Multi-Role State Simulation
+│       │       ├── cors.py     # CORS-001 Permissive CORS Policy
 │       │       ├── data.py     # DATA-001 Heuristic Data Fingerprinting
+│       │       ├── headers.py  # HEADERS-001 Missing Security Headers
+│       │       ├── input.py    # INPUT-001 OpenAPI Parameter Validation
 │       │       └── rate.py     # RATE-001 Rate-Limit Probing
 │       └── reporting/
 │           ├── __init__.py
 │           ├── prioritizer.py  # Algorithmic compound threat matrix (pure function)
-│           └── renderers.py    # Markdown and JSON report renderers
+│           └── renderers.py    # Markdown, JSON, and SARIF v2.1.0 report renderers
 ├── vuln_api/                   # Isolated test target (never packaged into distribution)
 │   ├── __init__.py
 │   ├── __main__.py             # python -m vuln_api (launches uvicorn on :5050)
@@ -95,12 +99,22 @@ autodit/
 │   └── openapi.yaml            # Spec accurately mapping vuln_api routes
 └── tests/                      # Flat test suite (pytest)
     ├── __init__.py
-    ├── conftest.py             # Fixtures and test utilities
+    ├── conftest.py             # Fixtures and live vuln_api server harness
+    ├── test_cli.py             # CLI flags, output files, SARIF, exit codes
+    ├── test_connection_failures.py # Network fault isolation and ScanResult status tests
+    ├── test_cors.py            # CORS-001 positive and negative tests
+    ├── test_fingerprints.py    # Positive and negative pattern, Luhn, entropy, schema-diff tests
+    ├── test_graphql.py         # GraphQL foundation stub tests
+    ├── test_headers.py         # HEADERS-001 positive and negative tests
+    ├── test_input.py           # INPUT-001 positive and negative tests
     ├── test_models.py          # Data contract tests
-    ├── test_parser.py          # Spec parsing tests
-    ├── test_fingerprints.py    # Positive and negative pattern matches
+    ├── test_multi_role_live.py # Live FastAPI BFLA/BOLA & redaction tests
+    ├── test_parser.py          # Spec parsing, security overrides, path params, $ref tests
     ├── test_prioritizer.py     # Table-driven compound severity tests
-    ├── test_roles.py           # Identity simulation tests
+    ├── test_rate_limit.py      # RATE-001 headers, benign routes, burst caps
+    ├── test_remote_target.py   # --allow-remote, SSRF/link-local, redirect safety tests
+    ├── test_renderers.py       # JSON, Markdown, and SARIF rendering & determinism tests
+    ├── test_roles.py           # Identity simulation and redaction tests
     ├── test_scan_vulnerable.py # Asserts exact expected findings on vulnerable routes
     └── test_scan_hardened.py   # Asserts ZERO findings on hardened routes
 ```
@@ -140,7 +154,10 @@ All modules communicate strictly via typed dataclasses—never untyped dictionar
    - Sanitizes and redacts tokens and sensitive headers (`Authorization`, `x-api-key`) before embedding them in evidence.
 3. **Current Checks (`checks/`)**:
    - **`AUTH-001` (Multi-Role State Simulation)**: Replays protected endpoints without tokens (flagging `2xx`) and across supplied `RoleContext` identities (`--token`, `--low-priv-token`, `--alt-user-token`, `--admin-token`, `--roles-file`) to detect broken authentication, BFLA privilege escalation, and BOLA/IDOR cross-tenant access.
-   - **`DATA-001` (Heuristic Data Fingerprinting)**: Resolves path parameters dynamically, diffs returned JSON keys against declared OpenAPI `200`/`201` schema properties, and scans payloads for bcrypt hashes, SSNs, JWTs, API keys, emails, formatted phones, Luhn-validated credit cards, internal IDs (`usr_sec_*`), and high-entropy secrets.
+   - **`CORS-001` (Permissive CORS Policy)**: Probes endpoints with an untrusted `Origin` header to flag wildcard + credentials, trusted `null` origins, and arbitrary origin reflection.
+   - **`DATA-001` (Heuristic Data Fingerprinting)**: Resolves path parameters dynamically, diffs returned JSON keys against declared OpenAPI `200`/`201` schema properties (including `allOf`/`oneOf`/`anyOf`), and scans payloads for bcrypt hashes, SSNs, JWTs, API keys, emails, formatted phones, Luhn-validated credit cards, internal IDs (`usr_sec_*`), and mixed-case or hex high-entropy secrets.
+   - **`HEADERS-001` (Missing Security Headers)**: Checks API `2xx` responses for `X-Content-Type-Options: nosniff`, `Cache-Control: no-store` on authenticated routes, and `Strict-Transport-Security` on HTTPS targets.
+   - **`INPUT-001` (OpenAPI Input Validation)**: Statically audits declared OpenAPI parameters for missing schemas, unbounded arrays, `allowReserved=true`, and unconstrained security-sensitive string parameters.
    - **`RATE-001` (Rate-Limit Probing)**: Skips state-changing methods (`POST`, `PUT`, `PATCH`, `DELETE`) unless `--allow-state-changing` is set, skips benign health/static routes, and sends a configurable bounded burst (capped at 50 requests) checking for HTTP `429` or `Retry-After` / `X-RateLimit-*` headers.
 
 ### Phase 3: Threat Prioritization (`src/autodit/reporting/prioritizer.py`)
@@ -163,6 +180,7 @@ The prioritizer groups findings by endpoint, upgrades individual severity where 
 ### Phase 4: Rendering (`src/autodit/reporting/renderers.py`)
 - **JSON Renderer (`render_json`)**: Emits structured JSON suitable for pre-commit hooks, CI pipelines, and SIEM ingestion.
 - **Markdown Renderer (`render_markdown`)**: Emits human-readable reports featuring severity tags, endpoint details, sanitized evidence blocks, and actionable developer remediation advice.
+- **SARIF Renderer (`render_sarif`)**: Emits deterministic SARIF v2.1.0 JSON for GitHub Code Scanning and CI security annotations.
 
 ---
 

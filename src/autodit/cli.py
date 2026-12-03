@@ -7,7 +7,12 @@ import click
 from autodit.ingestion.parser import parse_openapi_spec
 from autodit.models import RoleContext, ScanConfig, Severity
 from autodit.reporting.prioritizer import SEVERITY_ORDER, prioritize_findings
-from autodit.reporting.renderers import render_json, render_markdown, summarize_findings
+from autodit.reporting.renderers import (
+    render_json,
+    render_markdown,
+    render_sarif,
+    summarize_findings,
+)
 from autodit.scanner.engine import execute_scan
 from autodit.scanner.http_client import is_local_or_private_target, validate_target_url
 from autodit.scanner.roles import load_roles_file
@@ -55,7 +60,7 @@ def cli() -> None:
 @click.option(
     "--format",
     "report_format",
-    type=click.Choice(["markdown", "json"], case_sensitive=False),
+    type=click.Choice(["markdown", "json", "sarif"], case_sensitive=False),
     default="markdown",
     show_default=True,
     help="Report output format.",
@@ -158,21 +163,29 @@ def scan(
     scan_result = execute_scan(endpoints, config)
     findings = prioritize_findings(scan_result.findings)
 
-    rendered = (
-        render_json(
+    fmt = report_format.lower()
+    if fmt == "json":
+        rendered = render_json(
             findings,
             errors=scan_result.errors,
             scan_status=scan_result.status,
             include_timestamp=include_timestamp,
         )
-        if report_format.lower() == "json"
-        else render_markdown(
+    elif fmt == "sarif":
+        rendered = render_sarif(
+            findings,
+            errors=scan_result.errors,
+            scan_status=scan_result.status,
+            include_timestamp=include_timestamp,
+            spec_path=spec,
+        )
+    else:
+        rendered = render_markdown(
             findings,
             errors=scan_result.errors,
             scan_status=scan_result.status,
             include_timestamp=include_timestamp,
         )
-    )
 
     if output is not None:
         counts = summarize_findings(findings)

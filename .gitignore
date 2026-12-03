@@ -30,3 +30,22 @@ dist/
 .pytest_cache/
 .ruff_cache/
 .mypy_cache/
+.coverage
+htmlcov/
+
+# Generated scan reports
+report.json
+report.md
+report.sarif
+*.sarif
+run*.json
+
+# Local agent / planning / handoff artifacts
+.agents/
+.gravitas/
+.planning/
+CLAUDE.md
+Gravitas/
+HANDOFF.md
+skills-lock.json
+tasks.md

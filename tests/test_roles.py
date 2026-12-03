@@ -224,14 +224,25 @@ def test_sanitize_headers_and_redact_secrets_cover_auth_tokens() -> None:
     }
 
     excerpt = (
-        '{"token": "abc", "password_hash": "$2b$12$hash", '
+        '{"token": "abc", "password_hash": "$2b$12$e8kPj91gK.9uL128.9s1abcde12345678901234567890123", '
         '"api_key": "sk_live_1234567890abcdef1234", '
+        '"client_secret": "cs-xyz-987", "session_id": "sess-12345", '
+        '"ssn": "123-45-6789", "card": "4532-0151-1283-0366", '
+        '"timestamp": 1733223456782, '
+        '"auth": "Basic dXNlcjpwYXNz", '
         '"jwt": "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.sig123"}'
     )
     redacted = redact_secrets(excerpt)
     assert "abc" not in redacted
-    assert "$2b$12$hash" not in redacted
+    assert "$2b$12$e8kPj91gK" not in redacted
     assert "sk_live_1234567890abcdef1234" not in redacted
+    assert "cs-xyz-987" not in redacted
+    assert "sess-12345" not in redacted
+    assert "123-45-6789" not in redacted
+    assert "4532-0151-1283-0366" not in redacted
+    assert "1733223456782" in redacted
+    assert "dXNlcjpwYXNz" not in redacted
+    assert "Basic [REDACTED]" in redacted
     assert "eyJhbGciOiJIUzI1NiJ9" not in redacted
 
 
@@ -260,3 +271,47 @@ def test_auth_check_ignores_empty_token_role_and_rejects_blank_role_name(tmp_pat
     empty_yaml.write_text("", encoding="utf-8")
     with pytest.raises(ValueError, match="must contain a list"):
         load_roles_file(empty_yaml)
+
+
+def test_auth_check_bfla_low_write_and_inverted_escalation() -> None:
+    # Low-privilege role performing state-changing POST triggers low_write_escalation
+    write_ep = Endpoint(method="POST", path="/api/v1/orders", auth_required=True)
+    write_cfg = ScanConfig(
+        target_url="http://127.0.0.1:5050",
+        allow_state_changing=True,
+        roles=[RoleContext(name="intern", token="low-tok", privilege="low")],
+    )
+
+    def _fake_write(_self: object, _method: str, _url: str, **kwargs: object) -> MagicMock:
+        headers = kwargs.get("headers") or {}
+        if not headers:
+            return _mock_response(401, '{"error": "Unauthorized"}')
+        return _mock_response(201, '{"id": 10}')
+
+    with patch("autodit.scanner.http_client.requests.Session.request", new=_fake_write):
+        write_findings = AuthCheck().run(write_ep, write_cfg)
+    assert len(write_findings) == 1
+    assert "BFLA" in write_findings[0].title
+
+    # Inverted escalation: high-privilege role denied 403 while lower user role gets 200
+    inv_ep = Endpoint(method="GET", path="/api/v1/audit-logs", auth_required=True)
+    inv_cfg = ScanConfig(
+        target_url="http://127.0.0.1:5050",
+        roles=[
+            RoleContext(name="user_a", token="user-tok", privilege="user"),
+            RoleContext(name="manager", token="high-tok", privilege="high"),
+        ],
+    )
+
+    def _fake_inv(_self: object, _method: str, _url: str, **kwargs: object) -> MagicMock:
+        headers = kwargs.get("headers") or {}
+        if not headers:
+            return _mock_response(401, '{"error": "Unauthorized"}')
+        if isinstance(headers, dict) and headers.get("Authorization") == "Bearer high-tok":
+            return _mock_response(403, '{"error": "Forbidden"}')
+        return _mock_response(200, '{"logs": []}')
+
+    with patch("autodit.scanner.http_client.requests.Session.request", new=_fake_inv):
+        inv_findings = AuthCheck().run(inv_ep, inv_cfg)
+    assert len(inv_findings) == 1
+    assert "BFLA" in inv_findings[0].title

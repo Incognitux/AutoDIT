@@ -5,12 +5,23 @@ from typing import ClassVar
 
 import requests
 
-from autodit.models import Endpoint, Evidence, Finding, ScanConfig, Severity
+from autodit.models import (
+    STATE_CHANGING_METHODS,
+    Endpoint,
+    Evidence,
+    Finding,
+    ScanConfig,
+    Severity,
+)
 from autodit.scanner.base_check import BaseCheck, CheckRegistry
-from autodit.scanner.http_client import SafeHttpClient, redact_secrets, resolve_path_params
+from autodit.scanner.http_client import (
+    SafeHttpClient,
+    redact_secrets,
+    resolve_path_params,
+    use_http_client,
+)
 
 BURST_LIMIT = 50
-STATE_CHANGING_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 RATE_LIMIT_HEADERS = {
     "retry-after",
     "x-ratelimit-limit",
@@ -71,16 +82,18 @@ class RateLimitCheck(BaseCheck):
             return False
         return not _is_benign_endpoint(endpoint.path)
 
-    def run(self, endpoint: Endpoint, config: ScanConfig) -> list[Finding]:
+    def run(
+        self,
+        endpoint: Endpoint,
+        config: ScanConfig,
+        client: SafeHttpClient | None = None,
+    ) -> list[Finding]:
         """Send a bounded burst of requests to test for rate-limit throttling."""
         findings: list[Finding] = []
-        if not config.allow_state_changing and endpoint.method.upper() in STATE_CHANGING_METHODS:
-            return findings
-        if _is_benign_endpoint(endpoint.path):
+        if not self.is_applicable(endpoint, config):
             return findings
 
         burst_size = min(max(1, config.rate_limit_burst), BURST_LIMIT)
-        client = SafeHttpClient(allow_remote=config.allow_remote, timeout=config.timeout)
         resolved_path = resolve_path_params(endpoint.path, endpoint.parameters)
         url = f"{config.target_url.rstrip('/')}/{resolved_path.lstrip('/')}"
 
@@ -88,20 +101,21 @@ class RateLimitCheck(BaseCheck):
         last_status = 0
         last_body = ""
 
-        for _ in range(burst_size):
-            response = client.request(endpoint.method, url)
-            last_status = response.status_code
-            last_body = response.text
-            if response.status_code == 429 or _has_rate_limit_headers(response):
-                rate_limit_enforced = True
-                break
+        with use_http_client(config, client) as http_client:
+            for _ in range(burst_size):
+                response = http_client.request(endpoint.method, url)
+                last_status = response.status_code
+                last_body = response.text
+                if response.status_code == 429 or _has_rate_limit_headers(response):
+                    rate_limit_enforced = True
+                    break
 
         if not rate_limit_enforced and (200 <= last_status < 300 or last_status in (401, 403)):
             findings.append(
                 Finding(
                     check_id=self.check_id,
                     endpoint=f"{endpoint.method} {endpoint.path}",
-                    severity=Severity.HIGH,
+                    severity=Severity.LOW,
                     title="Missing Rate Limiting Detected",
                     description=(
                         f"Server accepted {burst_size} rapid requests without HTTP 429 "

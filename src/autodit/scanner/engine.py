@@ -3,11 +3,16 @@
 import requests
 
 import autodit.scanner.checks  # noqa: F401 - ensure checks register
-from autodit.models import Endpoint, Finding, ScanConfig, ScanError, ScanResult
+from autodit.models import (
+    STATE_CHANGING_METHODS,
+    Endpoint,
+    Finding,
+    ScanConfig,
+    ScanError,
+    ScanResult,
+)
 from autodit.scanner.base_check import CheckRegistry
-from autodit.scanner.http_client import redact_secrets
-
-STATE_CHANGING_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+from autodit.scanner.http_client import SafeHttpClient, redact_secrets
 
 
 def execute_scan(endpoints: list[Endpoint], config: ScanConfig) -> ScanResult:
@@ -21,26 +26,30 @@ def execute_scan(endpoints: list[Endpoint], config: ScanConfig) -> ScanResult:
     # Sort endpoints deterministically by path and HTTP method
     sorted_endpoints = sorted(endpoints, key=lambda ep: (ep.path, ep.method))
 
-    for endpoint in sorted_endpoints:
-        if not config.allow_state_changing and endpoint.method.upper() in STATE_CHANGING_METHODS:
-            continue
-        for check in checks:
-            if not check.is_applicable(endpoint, config):
+    with SafeHttpClient(allow_remote=config.allow_remote, timeout=config.timeout) as client:
+        for endpoint in sorted_endpoints:
+            if (
+                not config.allow_state_changing
+                and endpoint.method.upper() in STATE_CHANGING_METHODS
+            ):
                 continue
-            checks_attempted += 1
-            try:
-                findings = check.run(endpoint, config)
-            except (requests.RequestException, ValueError) as exc:
-                all_errors.append(
-                    ScanError(
-                        endpoint=f"{endpoint.method} {endpoint.path}",
-                        check_id=check.check_id,
-                        message=redact_secrets(str(exc)),
+            for check in checks:
+                if not check.is_applicable(endpoint, config):
+                    continue
+                checks_attempted += 1
+                try:
+                    findings = check.run(endpoint, config, client=client)
+                except (requests.RequestException, ValueError, TypeError, KeyError) as exc:
+                    all_errors.append(
+                        ScanError(
+                            endpoint=f"{endpoint.method} {endpoint.path}",
+                            check_id=check.check_id,
+                            message=redact_secrets(str(exc)),
+                        )
                     )
-                )
-            else:
-                checks_succeeded += 1
-                all_findings.extend(findings)
+                else:
+                    checks_succeeded += 1
+                    all_findings.extend(findings)
 
     return ScanResult(
         findings=sorted(all_findings, key=lambda f: (f.endpoint, f.check_id, f.title)),

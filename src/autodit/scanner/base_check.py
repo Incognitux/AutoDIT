@@ -1,9 +1,14 @@
 """Base check definition and check registry."""
 
+from __future__ import annotations
+
 from abc import ABC, abstractmethod
-from typing import ClassVar
+from typing import TYPE_CHECKING, ClassVar
 
 from autodit.models import Endpoint, Finding, ScanConfig
+
+if TYPE_CHECKING:
+    from autodit.scanner.http_client import SafeHttpClient
 
 
 class BaseCheck(ABC):
@@ -15,7 +20,12 @@ class BaseCheck(ABC):
     remediation: ClassVar[str]
 
     @abstractmethod
-    def run(self, endpoint: Endpoint, config: ScanConfig) -> list[Finding]:
+    def run(
+        self,
+        endpoint: Endpoint,
+        config: ScanConfig,
+        client: SafeHttpClient | None = None,
+    ) -> list[Finding]:
         """Execute check against endpoint and return any findings with evidence."""
 
     def is_applicable(self, endpoint: Endpoint, config: ScanConfig) -> bool:

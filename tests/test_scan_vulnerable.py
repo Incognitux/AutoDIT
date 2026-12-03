@@ -100,14 +100,25 @@ def test_live_scan_vulnerable_routes_exact_findings_and_determinism(
 
     expected_pairs = {
         ("AUTH-001", "GET /api/v1/admin/dashboard"),
+        ("HEADERS-001", "GET /api/v1/admin/dashboard"),
         ("RATE-001", "GET /api/v1/admin/dashboard"),
         ("DATA-001", "GET /api/v1/users/{user_id}"),
+        ("HEADERS-001", "GET /api/v1/users/{user_id}"),
         ("RATE-001", "GET /api/v1/users/{user_id}"),
         ("RATE-001", "POST /api/v1/login"),
     }
     observed_pairs = {(f.check_id, f.endpoint) for f in first_run}
     assert observed_pairs == expected_pairs
     assert len(first_run) == len(expected_pairs)
+
+    severities = {(f.check_id, f.endpoint): f.severity.value for f in first_run}
+    assert severities[("AUTH-001", "GET /api/v1/admin/dashboard")] == "HIGH"
+    assert severities[("HEADERS-001", "GET /api/v1/admin/dashboard")] == "HIGH"
+    assert severities[("RATE-001", "GET /api/v1/admin/dashboard")] == "HIGH"
+    assert severities[("DATA-001", "GET /api/v1/users/{user_id}")] == "MEDIUM"
+    assert severities[("HEADERS-001", "GET /api/v1/users/{user_id}")] == "MEDIUM"
+    assert severities[("RATE-001", "GET /api/v1/users/{user_id}")] == "MEDIUM"
+    assert severities[("RATE-001", "POST /api/v1/login")] == "LOW"
 
     # Byte-identical determinism across consecutive live runs
     assert render_json(first_run) == render_json(second_run)

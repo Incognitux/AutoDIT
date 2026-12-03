@@ -41,9 +41,12 @@ AutoDIT maps detected vulnerabilities directly to the [OWASP API Security Top 10
 
 | Check Category | OWASP Mapping | Detection Mechanism |
 |---|---|---|
-| **Multi-Role State Simulation** | API1:2023 (BOLA) & API2:2023 (Broken Authentication) | Automatically replays endpoints with varying credential states (unauthenticated, low-privilege, cross-tenant) to identify broken access controls and privilege escalation. |
-| **Heuristic Data Fingerprinting** | API3:2023 (Broken Object Property Level Authorization / Excessive Data Exposure) | Inspects JSON payloads for sensitive keys, high-entropy tokens, password hashes, PII (SSN, emails), and internal database identifiers leaking beyond declared schemas. |
-| **Rate-Limit Probing** | API4:2023 (Unrestricted Resource Consumption) | Sends tightly bounded bursts to detect missing rate limits (`429 Too Many Requests`, `Retry-After`, and `X-RateLimit-*` headers) without causing denial of service. |
+| **Multi-Role State Simulation (`AUTH-001`)** | API1:2023 (BOLA) & API2:2023 (Broken Authentication) | Automatically replays endpoints with varying credential states (unauthenticated, low-privilege, cross-tenant) to identify broken access controls and privilege escalation. |
+| **Heuristic Data Fingerprinting (`DATA-001`)** | API3:2023 (Broken Object Property Level Authorization / Excessive Data Exposure) | Inspects JSON payloads for sensitive keys, high-entropy tokens (mixed-case and hex), password hashes, PII (SSN, emails, Luhn-valid cards), and internal database identifiers leaking beyond declared schemas. |
+| **Rate-Limit Probing (`RATE-001`)** | API4:2023 (Unrestricted Resource Consumption) | Sends tightly bounded bursts to detect missing rate limits (`429 Too Many Requests`, `Retry-After`, and `X-RateLimit-*` headers) without causing denial of service. |
+| **Permissive CORS Policy (`CORS-001`)** | API8:2023 (Security Misconfiguration) | Probes endpoints with an untrusted `Origin` header to flag wildcard + credentials, trusted `null` origins, and arbitrary origin reflection. |
+| **Missing Security Headers (`HEADERS-001`)** | API8:2023 (Security Misconfiguration) | Verifies baseline API security headers (`X-Content-Type-Options: nosniff`, `Cache-Control: no-store` on authenticated routes, and HSTS on HTTPS). |
+| **OpenAPI Input Validation (`INPUT-001`)** | API8:2023 / API10:2023 | Statically audits OpenAPI parameter schemas for untyped inputs, unbounded arrays, `allowReserved=true`, and unconstrained sensitive parameters. |
 
 ---
 
@@ -52,7 +55,7 @@ AutoDIT maps detected vulnerabilities directly to the [OWASP API Security Top 10
 - **Deterministic API Security Auditing Engine**: Evaluates vulnerabilities using exact, predefined rules and structural maps (OpenAPI schemas) to produce repeatable, predictable results.
 - **Automated Multi-Role State Simulation**: Programmatically sequences HTTP requests across distinct authentication contexts (e.g., swapping User A's token for User B's token) to detect BOLA/IDOR flaws.
 - **Heuristic Data Fingerprinting**: Algorithmic inspection of response payloads for unintended structural data exposure (e.g., cryptographic hashes, database internal keys, PII).
-- **Algorithmic Threat Prioritization Matrix**: Evaluates compounded API flaws on an endpoint (e.g., missing authentication combined with unthrottled access and sensitive data exposure elevates severity to **High**).
+- **Algorithmic Threat Prioritization Matrix**: Evaluates compounded API flaws on an endpoint (e.g., missing authentication combined with unthrottled access and sensitive data exposure elevates severity to **CRITICAL**).
 - **Pre-Commit CI/CD Testing Gate**: Blocks code from being merged if structural API vulnerabilities are introduced, shifting security to the earliest point in development.
 
 ---
@@ -98,8 +101,9 @@ In another terminal window, run AutoDIT against the bundled OpenAPI specificatio
 # Zero-configuration read-only scan
 autodit scan vuln_api/openapi.yaml --target http://127.0.0.1:5050
 
-# Include state-changing methods (e.g. POST /api/v1/login) and export JSON
+# Include state-changing methods (e.g. POST /api/v1/login) and export JSON or SARIF
 autodit scan vuln_api/openapi.yaml --target http://127.0.0.1:5050 --allow-state-changing --format json --output report.json
+autodit scan vuln_api/openapi.yaml --target http://127.0.0.1:5050 --allow-state-changing --format sarif --output report.sarif
 
 # Optional multi-role simulation (BFLA / BOLA)
 autodit scan openapi.yaml --target http://127.0.0.1:5050 \
@@ -115,16 +119,16 @@ autodit scan openapi.yaml --target http://127.0.0.1:5050 \
 # AutoDIT Security Audit Report
 
 Scan Status: COMPLETED
-Total Findings: 5
-Severity Breakdown: CRITICAL: 0 | HIGH: 5 | MEDIUM: 0 | LOW: 0
+Total Findings: 7
+Severity Breakdown: CRITICAL: 0 | HIGH: 3 | MEDIUM: 3 | LOW: 1
 
 ### [HIGH] Broken Authentication Detected (`AUTH-001`)
 - **Endpoint**: `GET /api/v1/admin/dashboard`
 ...
-### [HIGH] Excessive Data Exposure Detected (`DATA-001`)
+### [MEDIUM] Excessive Data Exposure Detected (`DATA-001`)
 - **Endpoint**: `GET /api/v1/users/{user_id}`
 ...
-### [HIGH] Missing Rate Limiting Detected (`RATE-001`)
+### [LOW] Missing Rate Limiting Detected (`RATE-001`)
 - **Endpoint**: `POST /api/v1/login`
 ```
 
@@ -148,7 +152,7 @@ autodit scan <SPEC> [OPTIONS]
 | `--allow-remote` | `false` | Permit scanning non-localhost / non-private targets. |
 | `--allow-state-changing` | `false` | Permit probing `POST`, `PUT`, `PATCH`, and `DELETE` endpoints. |
 | `--rate-burst INTEGER` | `50` | Bounded burst size for `RATE-001` (`1`–`50`). |
-| `--format [markdown\|json]` | `markdown` | Report output format. |
+| `--format [markdown\|json\|sarif]` | `markdown` | Report output format (`sarif` emits SARIF v2.1.0 for GitHub Code Scanning). |
 | `--output FILE` | stdout | Write the rendered report to a file. |
 | `--fail-on [none\|low\|medium\|high\|critical]` | `none` | Exit with code `1` if any finding meets or exceeds this severity. |
 | `--token TEXT` | — | Bearer token for primary user role simulation. |
@@ -207,8 +211,9 @@ autodit scan <SPEC> [OPTIONS]
 - **Exit `0`**: Scan completed (`COMPLETED`) and no findings met `--fail-on`.
 - **Exit `1`**:
   - Findings met or exceeded `--fail-on`.
-  - Scan could not complete cleanly (`FAILED` on connection/response failure, or `INCOMPLETE` on partial check errors).
   - Invalid OpenAPI spec, invalid `--roles-file`, or remote target used without `--allow-remote`.
+- **Exit `2`**:
+  - Scan could not complete cleanly (`FAILED` on connection/response failure, or `INCOMPLETE` on partial check errors). Report is still written before exiting.
 
 ---
 
@@ -227,28 +232,37 @@ AutoDIT/
       models.py            # Typed dataclasses: Endpoint, Finding, Evidence, RoleContext, Severity, ScanConfig
       ingestion/
         parser.py          # OpenAPI 3.x validation & parsing (openapi-spec-validator)
+        graphql.py         # Foundation-only GraphQL SDL parser interface/stub
       scanner/
         engine.py          # Scan orchestrator
         base_check.py      # BaseCheck ABC + CheckRegistry
-        http_client.py     # Safe requests client (timeouts, redaction, localhost restriction)
+        http_client.py     # Safe requests client (timeouts, redaction, localhost/SSRF guard)
         roles.py           # Multi-role identity/token handling & roles-file loader
         fingerprints.py    # Sensitive pattern matching, Luhn & Shannon entropy detectors
-        checks/            # Self-contained check plugins (AUTH-001, DATA-001, RATE-001)
+        checks/            # Self-contained check plugins (AUTH-001, CORS-001, DATA-001, HEADERS-001, INPUT-001, RATE-001)
       reporting/
         prioritizer.py     # Threat prioritization matrix (pure function)
-        renderers.py       # JSON and Markdown report formatters
+        renderers.py       # JSON, Markdown, and SARIF v2.1.0 report formatters
   vuln_api/                # Isolated test target (not packaged into wheel)
     __main__.py            # python -m vuln_api
     app.py                 # FastAPI app with vulnerable and hardened routes
     openapi.yaml           # Spec matching vuln_api routes
   tests/                   # Flat test suite (pytest + live uvicorn fixtures)
     conftest.py            # Fixtures & live vuln_api server harness
-    test_cli.py
-    test_models.py
-    test_parser.py
+    test_cli.py            # CLI flags, output files, SARIF, exit codes
+    test_connection_failures.py # Network fault isolation & scan status tests
+    test_cors.py           # CORS-001 positive & negative tests
     test_fingerprints.py   # Positive & negative pattern, Luhn, entropy, schema-diff tests
+    test_graphql.py        # GraphQL foundation stub tests
+    test_headers.py        # HEADERS-001 positive & negative tests
+    test_input.py          # INPUT-001 positive & negative tests
+    test_models.py         # Typed dataclass & enum tests
+    test_multi_role_live.py# Live FastAPI BFLA/BOLA & redaction tests
+    test_parser.py         # OpenAPI validation, overrides, path params, $ref tests
     test_prioritizer.py    # Table-driven compound severity tests
     test_rate_limit.py     # Header detection, benign routes, read-only guardrail tests
+    test_remote_target.py  # --allow-remote, SSRF/link-local, redirect safety tests
+    test_renderers.py      # JSON, Markdown, and SARIF rendering & determinism tests
     test_roles.py          # Multi-role BFLA/BOLA & header redaction tests
     test_scan_vulnerable.py# Asserts exact expected finding set + determinism against vuln_api
     test_scan_hardened.py  # Asserts zero findings against hardened routes
@@ -280,12 +294,13 @@ Rather than assigning static severity ratings, AutoDIT correlates findings per e
 |  Missing Auth  +  Sensitive Data Exposure  +  No Rate Limit  =>  CRITICAL|
 |  Missing Auth  +  Standard Endpoint                          =>  HIGH    |
 |  Authenticated +  Sensitive Data Exposure                    =>  MEDIUM  |
-|  Authenticated +  No Rate Limit (Non-sensitive)              =>  LOW     |
+|  CORS / Unvalidated OpenAPI Input                           =>  MEDIUM  |
+|  Authenticated +  No Rate Limit / Missing Security Headers   =>  LOW     |
 +------------------------------------------------------------------------+
 ```
 
 Every finding is output with:
-- **Check ID**: Stable identifier (e.g. `AUTH-001`, `DATA-001`, `RATE-001`)
+- **Check ID**: Stable identifier (`AUTH-001`, `CORS-001`, `DATA-001`, `HEADERS-001`, `INPUT-001`, `RATE-001`)
 - **Endpoint**: HTTP Method and Path
 - **Severity**: Calculated rating based on compounded impact
 - **Evidence**: Concrete request/response excerpts with secrets redacted
@@ -297,7 +312,7 @@ Every finding is output with:
 
 AutoDIT is strictly a **vulnerability detection tool**, not an offensive exploitation framework:
 
-- **Localhost Default**: Scans default to `localhost` and private RFC 1918 IP ranges. Scanning external endpoints requires an explicit opt-in flag (`--allow-remote`).
+- **Localhost Default & SSRF Guard**: Scans default to `localhost` and private RFC 1918/RFC 4193 ranges, explicitly reject link-local (`169.254.0.0/16`, `fe80::/10`), multicast, and unspecified (`0.0.0.0`, `::`) addresses, and ignore ambient proxy/`.netrc` environment settings (`trust_env = False`). Scanning external endpoints requires `--allow-remote`.
 - **Non-Destructive Execution**: AutoDIT prioritizes safe, read-only requests. State-changing methods (`POST`, `PUT`, `DELETE`) require explicit flags and never execute destructive payloads.
 - **Bounded Rate Testing**: Rate-limit probing operates under strict burst limits (capped at 50 requests) to prevent inadvertent denial of service (DoS).
 - **Automated Secret Redaction**: Tokens, authorization headers, passwords, and detected keys are automatically sanitized prior to rendering reports or writing logs.
@@ -309,23 +324,27 @@ AutoDIT is strictly a **vulnerability detection tool**, not an offensive exploit
 
 ```text
 autodit/
-├── AGENTS.md            # Agent instructions and architectural specifications
-├── README.md            # Project documentation and usage guide
-├── lingoBingo.txt       # Domain terminology and security concepts
-├── pyproject.toml       # Build metadata, Click CLI entrypoint, dependencies
-├── src/                 # Main package (src layout)
+├── AGENTS.md               # Agent instructions and architectural specifications
+├── HOW_IT_WORKS.md         # Internal architecture and check extension guide
+├── PROJECT_WALKTHROUGH.md  # Technical walkthrough, benchmarks & tool comparison
+├── README.md               # Project documentation and usage guide
+├── lingoBingo.txt          # Domain terminology and security concepts
+├── pyproject.toml          # Build metadata, Click CLI entrypoint, dependencies
+├── src/                    # Main package (src layout)
 │   └── autodit/
 │       ├── __init__.py
-│       ├── __main__.py  # python -m autodit entrypoint
-│       ├── cli.py       # Click CLI commands
-│       ├── models.py    # Endpoint, Finding, Evidence, Severity models
-│       ├── ingestion/   # OpenAPI 3.x parser & validator
-│       ├── scanner/     # Multi-role, fingerprinting, and check plugins
-│       │   └── checks/  # Individual check implementations
-│       └── reporting/   # Threat prioritizer matrix & JSON/MD renderers
-├── vuln_api/            # Isolated test API server & OpenAPI specification
-└── tests/               # Unit and integration test suite
+│       ├── __main__.py     # python -m autodit entrypoint
+│       ├── cli.py          # Click CLI commands
+│       ├── models.py       # Endpoint, Finding, Evidence, Severity models
+│       ├── ingestion/      # OpenAPI 3.x parser & GraphQL SDL stub
+│       ├── scanner/        # Multi-role, fingerprinting, and check plugins
+│       │   └── checks/     # AUTH-001, CORS-001, DATA-001, HEADERS-001, INPUT-001, RATE-001
+│       └── reporting/      # Threat prioritizer matrix & JSON/MD/SARIF renderers
+├── vuln_api/               # Isolated test API server & OpenAPI specification
+└── tests/                  # Unit and integration test suite (116 tests)
 ```
+
+For a full judge/architecture walkthrough, measured benchmark numbers, and comparison against existing DAST scanners and REST fuzzers, see [PROJECT_WALKTHROUGH.md](PROJECT_WALKTHROUGH.md) and [HOW_IT_WORKS.md](HOW_IT_WORKS.md).
 
 ---
 
