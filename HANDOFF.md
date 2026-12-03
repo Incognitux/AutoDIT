@@ -22,6 +22,18 @@ Use this file to coordinate work across multiple AI agents or sessions without s
 
 ## Handoff Notes
 
+### 2026-12-03 — Completed `P2-1` (Pre-Commit Hook & GitHub Actions CI)
+- **Completed**:
+  - Added `.pre-commit-hooks.yaml` exposing `autodit` (`autodit scan`) for OpenAPI/Swagger specs.
+  - Added `.github/workflows/ci.yml` running `ruff check .`, `ruff format --check .`, `mypy src`, and `pytest -v` on Python 3.11 and 3.12.
+- **Checks observed**:
+  - `yaml.safe_load` validation on `.pre-commit-hooks.yaml` and `.github/workflows/ci.yml`: **YAML valid**.
+  - `.venv/bin/python -m pytest -q`: **75 passed** in 1.11s.
+  - `.venv/bin/ruff check .`: **All checks passed**.
+  - `.venv/bin/ruff format --check .`: **39 files already formatted**.
+  - `.venv/bin/python -m mypy src`: **Success: no issues found in 19 source files**.
+- **Recommended next tasks**: `P2-2` (deterministic severity summary counts in JSON and Markdown reports).
+
 ### 2026-12-03 — Completed `P1-5` (Documentation Alignment)
 - **Completed**:
   - Updated `README.md` Quickstart and Architecture sections to use `python -m vuln_api` and `autodit scan` CLI options (including multi-role and `--allow-state-changing` flags), and fixed the license badge/text to `GPL-3.0-or-later`.

@@ -1,0 +1,7 @@
+- id: autodit
+  name: AutoDIT API Security Audit
+  description: Run deterministic, zero-configuration API security checks against an OpenAPI spec.
+  entry: autodit scan
+  language: python
+  files: (^|/)(openapi|swagger)\.(ya?ml|json)$
+  require_serial: true

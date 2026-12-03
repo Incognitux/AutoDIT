@@ -112,7 +112,7 @@
 ## Priority 2 — Developer Experience & CI/CD Gate
 
 ### `[P2-1]` Pre-commit hook & GitHub Actions CI
-- **Status**: `[ ]` Todo
+- **Status**: `[x]` Done
 - **Files**: `.pre-commit-hooks.yaml` (new), `.github/workflows/ci.yml` (new)
 - **Dependencies**: `P0-1`, `P0-2`, `P1-4`
 - **Scope**:
