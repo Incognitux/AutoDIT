@@ -1,16 +1,22 @@
 """Scan orchestrator module."""
 
+import requests
+
 import autodit.scanner.checks  # noqa: F401 - ensure checks register
-from autodit.models import Endpoint, Finding, ScanConfig
+from autodit.models import Endpoint, Finding, ScanConfig, ScanError, ScanResult
 from autodit.scanner.base_check import CheckRegistry
+from autodit.scanner.http_client import redact_secrets
 
 STATE_CHANGING_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 
 
-def run_scan(endpoints: list[Endpoint], config: ScanConfig) -> list[Finding]:
-    """Execute all registered checks against the parsed endpoints deterministically."""
+def execute_scan(endpoints: list[Endpoint], config: ScanConfig) -> ScanResult:
+    """Execute all registered checks deterministically and record any check errors."""
     all_findings: list[Finding] = []
+    all_errors: list[ScanError] = []
     checks = [check_cls() for check_cls in CheckRegistry.get_all()]
+    checks_attempted = 0
+    checks_succeeded = 0
 
     # Sort endpoints deterministically by path and HTTP method
     sorted_endpoints = sorted(endpoints, key=lambda ep: (ep.path, ep.method))
@@ -19,8 +25,31 @@ def run_scan(endpoints: list[Endpoint], config: ScanConfig) -> list[Finding]:
         if not config.allow_state_changing and endpoint.method.upper() in STATE_CHANGING_METHODS:
             continue
         for check in checks:
-            findings = check.run(endpoint, config)
-            all_findings.extend(findings)
+            if not check.is_applicable(endpoint, config):
+                continue
+            checks_attempted += 1
+            try:
+                findings = check.run(endpoint, config)
+            except (requests.RequestException, ValueError) as exc:
+                all_errors.append(
+                    ScanError(
+                        endpoint=f"{endpoint.method} {endpoint.path}",
+                        check_id=check.check_id,
+                        message=redact_secrets(str(exc)),
+                    )
+                )
+            else:
+                checks_succeeded += 1
+                all_findings.extend(findings)
 
-    # Sort findings deterministically by endpoint, check ID, and title
-    return sorted(all_findings, key=lambda f: (f.endpoint, f.check_id, f.title))
+    return ScanResult(
+        findings=sorted(all_findings, key=lambda f: (f.endpoint, f.check_id, f.title)),
+        errors=sorted(all_errors, key=lambda e: (e.endpoint, e.check_id, e.message)),
+        checks_attempted=checks_attempted,
+        checks_succeeded=checks_succeeded,
+    )
+
+
+def run_scan(endpoints: list[Endpoint], config: ScanConfig) -> list[Finding]:
+    """Execute all registered checks against the parsed endpoints deterministically."""
+    return execute_scan(endpoints, config).findings

@@ -61,6 +61,28 @@ class RoleContext:
 
 
 @dataclass
+class ScanError:
+    endpoint: str
+    check_id: str
+    message: str
+
+
+@dataclass
+class ScanResult:
+    findings: list[Finding] = field(default_factory=list)
+    errors: list[ScanError] = field(default_factory=list)
+    checks_attempted: int = 0
+    checks_succeeded: int = 0
+
+    @property
+    def status(self) -> str:
+        """Return deterministic scan completion status: completed, incomplete, or failed."""
+        if not self.errors:
+            return "completed"
+        return "failed" if self.checks_succeeded == 0 else "incomplete"
+
+
+@dataclass
 class ScanConfig:
     target_url: str
     spec_path: Path | None = None

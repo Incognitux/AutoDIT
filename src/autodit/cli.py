@@ -8,7 +8,7 @@ from autodit.ingestion.parser import parse_openapi_spec
 from autodit.models import RoleContext, ScanConfig, Severity
 from autodit.reporting.prioritizer import SEVERITY_ORDER, prioritize_findings
 from autodit.reporting.renderers import render_json, render_markdown, summarize_findings
-from autodit.scanner.engine import run_scan
+from autodit.scanner.engine import execute_scan
 from autodit.scanner.http_client import is_local_or_private_target, validate_target_url
 from autodit.scanner.roles import load_roles_file
 
@@ -155,13 +155,23 @@ def scan(
         roles=roles,
     )
 
-    raw_findings = run_scan(endpoints, config)
-    findings = prioritize_findings(raw_findings)
+    scan_result = execute_scan(endpoints, config)
+    findings = prioritize_findings(scan_result.findings)
 
     rendered = (
-        render_json(findings, include_timestamp=include_timestamp)
+        render_json(
+            findings,
+            errors=scan_result.errors,
+            scan_status=scan_result.status,
+            include_timestamp=include_timestamp,
+        )
         if report_format.lower() == "json"
-        else render_markdown(findings, include_timestamp=include_timestamp)
+        else render_markdown(
+            findings,
+            errors=scan_result.errors,
+            scan_status=scan_result.status,
+            include_timestamp=include_timestamp,
+        )
     )
 
     if output is not None:
@@ -171,9 +181,18 @@ def scan(
         )
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_text(rendered + "\n", encoding="utf-8")
-        click.echo(f"Report written to {output} ({len(findings)} finding(s): {summary_str})")
+        click.echo(
+            f"Report written to {output} ({len(findings)} finding(s): {summary_str}, status={scan_result.status})"
+        )
     else:
         click.echo(rendered)
+
+    if scan_result.errors:
+        click.echo(
+            f"Scan {scan_result.status}: {len(scan_result.errors)} check error(s) encountered.",
+            err=True,
+        )
+        raise SystemExit(2)
 
     if fail_on.lower() != "none":
         threshold = SEVERITY_ORDER[Severity(fail_on.upper())]

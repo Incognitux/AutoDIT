@@ -4,7 +4,7 @@ import json
 from datetime import UTC, datetime
 from typing import Any
 
-from autodit.models import Finding, Severity
+from autodit.models import Finding, ScanError, Severity
 
 
 def summarize_findings(findings: list[Finding]) -> dict[str, int]:
@@ -21,11 +21,20 @@ def summarize_findings(findings: list[Finding]) -> dict[str, int]:
     return counts
 
 
-def render_json(findings: list[Finding], *, include_timestamp: bool = False) -> str:
-    """Render findings and severity summary as deterministic formatted JSON."""
+def render_json(
+    findings: list[Finding],
+    *,
+    errors: list[ScanError] | None = None,
+    scan_status: str = "completed",
+    include_timestamp: bool = False,
+) -> str:
+    """Render findings, scan status, and severity summary as deterministic formatted JSON."""
+    error_list = errors or []
     summary: dict[str, Any] = {
+        "status": scan_status,
         "total": len(findings),
         "by_severity": summarize_findings(findings),
+        "error_count": len(error_list),
     }
     if include_timestamp:
         summary["generated_at"] = datetime.now(tz=UTC).isoformat()
@@ -51,26 +60,51 @@ def render_json(findings: list[Finding], *, include_timestamp: bool = False) -> 
             for f in findings
         ],
     }
+    if error_list:
+        payload["errors"] = [
+            {
+                "endpoint": err.endpoint,
+                "check_id": err.check_id,
+                "message": err.message,
+            }
+            for err in error_list
+        ]
     return json.dumps(payload, indent=2)
 
 
-def render_markdown(findings: list[Finding], *, include_timestamp: bool = False) -> str:
-    """Render findings and severity summary as deterministic Markdown."""
+def render_markdown(
+    findings: list[Finding],
+    *,
+    errors: list[ScanError] | None = None,
+    scan_status: str = "completed",
+    include_timestamp: bool = False,
+) -> str:
+    """Render findings, scan status, and severity summary as deterministic Markdown."""
+    error_list = errors or []
     counts = summarize_findings(findings)
     breakdown = " | ".join(f"{sev}: {counts[sev]}" for sev in ("CRITICAL", "HIGH", "MEDIUM", "LOW"))
     lines = [
         "# AutoDIT Security Audit Report",
         "",
+        f"Scan Status: {scan_status.upper()}",
         f"Total Findings: {len(findings)}",
         f"Severity Breakdown: {breakdown}",
     ]
+    if error_list:
+        lines.append(f"Errors: {len(error_list)}")
     if include_timestamp:
         lines.append(f"Generated At: {datetime.now(tz=UTC).isoformat()}")
     lines.append("")
 
-    if not findings:
+    if not findings and not error_list:
         lines.append("No security vulnerabilities detected.")
         return "\n".join(lines)
+
+    if not findings and error_list:
+        lines.append(
+            "Scan did not complete cleanly; zero findings does not indicate absence of vulnerabilities."
+        )
+        lines.append("")
 
     for f in findings:
         lines.extend(
@@ -90,5 +124,10 @@ def render_markdown(findings: list[Finding], *, include_timestamp: bool = False)
                 "",
             ]
         )
+
+    if error_list:
+        lines.extend(["## Scan Errors", ""])
+        for err in error_list:
+            lines.append(f"- `{err.endpoint}` ({err.check_id}): {err.message}")
 
     return "\n".join(lines)

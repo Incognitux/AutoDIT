@@ -1,9 +1,8 @@
 """DATA-001: Heuristic Data Fingerprinting check."""
 
 import json
+from collections.abc import Mapping
 from typing import Any, ClassVar
-
-import requests
 
 from autodit.models import Endpoint, Evidence, Finding, ScanConfig, Severity
 from autodit.scanner.base_check import BaseCheck, CheckRegistry
@@ -108,64 +107,72 @@ class DataExposureCheck(BaseCheck):
         resolved_path = resolve_path_params(endpoint.path, endpoint.parameters)
         url = f"{config.target_url.rstrip('/')}/{resolved_path.lstrip('/')}"
 
-        try:
-            req_headers: dict[str, str] = {}
-            response = client.request(endpoint.method, url)
-            if response.status_code in (401, 403) and config.roles:
-                auth_roles = sorted(
-                    (
-                        r
-                        for r in config.roles
-                        if r.privilege != "anonymous" and (bool(r.token) or bool(r.headers))
-                    ),
-                    key=lambda r: (-PRIVILEGE_RANK.get(r.privilege, 0), r.name),
-                )
-                for role in auth_roles:
-                    candidate_headers = role.get_headers()
-                    candidate_resp = client.request(endpoint.method, url, headers=candidate_headers)
-                    if 200 <= candidate_resp.status_code < 300:
-                        response = candidate_resp
-                        req_headers = candidate_headers
-                        break
+        req_headers: dict[str, str] = {}
+        response = client.request(endpoint.method, url)
+        if response.status_code in (401, 403) and config.roles:
+            auth_roles = sorted(
+                (
+                    r
+                    for r in config.roles
+                    if r.privilege != "anonymous" and (bool(r.token) or bool(r.headers))
+                ),
+                key=lambda r: (-PRIVILEGE_RANK.get(r.privilege, 0), r.name),
+            )
+            for role in auth_roles:
+                candidate_headers = role.get_headers()
+                candidate_resp = client.request(endpoint.method, url, headers=candidate_headers)
+                if 200 <= candidate_resp.status_code < 300:
+                    response = candidate_resp
+                    req_headers = candidate_headers
+                    break
 
-            if 200 <= response.status_code < 300:
-                declared_props = extract_declared_properties(
-                    endpoint.response_schemas, response.status_code
-                )
-                pattern_matches = find_sensitive_matches(response.text)
-                if "email" in pattern_matches and (
-                    not declared_props or "email" in {p.lower() for p in declared_props}
-                ):
-                    pattern_matches = [m for m in pattern_matches if m != "email"]
+        if 200 <= response.status_code < 300:
+            declared_props = extract_declared_properties(
+                endpoint.response_schemas, response.status_code
+            )
+            resp_headers = getattr(response, "headers", None)
+            expects_json = bool(declared_props) or (
+                isinstance(resp_headers, Mapping)
+                and "json" in str(resp_headers.get("content-type", "")).lower()
+            )
+            if expects_json and response.status_code != 204:
+                try:
+                    json.loads(response.text)
+                except ValueError as exc:
+                    raise ValueError(f"Malformed JSON response from '{url}': {exc}") from exc
 
-                key_matches = inspect_payload_for_sensitive_keys(response.text)
-                entropy_matches = find_high_entropy_strings(response.text)
-                schema_diffs = find_undeclared_fields(response.text, declared_props)
-                all_matches = sorted(
-                    set(pattern_matches + key_matches + entropy_matches + schema_diffs)
-                )
+            pattern_matches = find_sensitive_matches(response.text)
+            if "email" in pattern_matches and (
+                not declared_props or "email" in {p.lower() for p in declared_props}
+            ):
+                pattern_matches = [m for m in pattern_matches if m != "email"]
 
-                if all_matches:
-                    findings.append(
-                        Finding(
-                            check_id=self.check_id,
-                            endpoint=f"{endpoint.method} {endpoint.path}",
-                            severity=Severity.HIGH,
-                            title="Excessive Data Exposure Detected",
-                            description=(
-                                f"Sensitive data patterns/keys ({', '.join(all_matches)}) detected in response payload."
-                            ),
-                            evidence=Evidence(
-                                request_method=endpoint.method,
-                                request_url=url,
-                                request_headers=sanitize_headers(req_headers),
-                                response_status=response.status_code,
-                                response_body_excerpt=redact_secrets(response.text[:200]),
-                            ),
-                            remediation=self.remediation,
-                        )
+            key_matches = inspect_payload_for_sensitive_keys(response.text)
+            entropy_matches = find_high_entropy_strings(response.text)
+            schema_diffs = find_undeclared_fields(response.text, declared_props)
+            all_matches = sorted(
+                set(pattern_matches + key_matches + entropy_matches + schema_diffs)
+            )
+
+            if all_matches:
+                findings.append(
+                    Finding(
+                        check_id=self.check_id,
+                        endpoint=f"{endpoint.method} {endpoint.path}",
+                        severity=Severity.HIGH,
+                        title="Excessive Data Exposure Detected",
+                        description=(
+                            f"Sensitive data patterns/keys ({', '.join(all_matches)}) detected in response payload."
+                        ),
+                        evidence=Evidence(
+                            request_method=endpoint.method,
+                            request_url=url,
+                            request_headers=sanitize_headers(req_headers),
+                            response_status=response.status_code,
+                            response_body_excerpt=redact_secrets(response.text[:200]),
+                        ),
+                        remediation=self.remediation,
                     )
-        except (requests.RequestException, ValueError):
-            return findings
+                )
 
         return findings

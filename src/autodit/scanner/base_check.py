@@ -18,6 +18,10 @@ class BaseCheck(ABC):
     def run(self, endpoint: Endpoint, config: ScanConfig) -> list[Finding]:
         """Execute check against endpoint and return any findings with evidence."""
 
+    def is_applicable(self, endpoint: Endpoint, config: ScanConfig) -> bool:
+        """Return whether this check should execute against the given endpoint/config."""
+        return True
+
 
 class CheckRegistry:
     """Registry maintaining available check classes."""

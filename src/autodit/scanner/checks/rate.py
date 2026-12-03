@@ -65,6 +65,12 @@ class RateLimitCheck(BaseCheck):
         "Implement rate limiting on sensitive routes using token bucket or sliding window algorithms."
     )
 
+    def is_applicable(self, endpoint: Endpoint, config: ScanConfig) -> bool:
+        """Skip state-changing routes unless opted in, and skip benign health/static routes."""
+        if not config.allow_state_changing and endpoint.method.upper() in STATE_CHANGING_METHODS:
+            return False
+        return not _is_benign_endpoint(endpoint.path)
+
     def run(self, endpoint: Endpoint, config: ScanConfig) -> list[Finding]:
         """Send a bounded burst of requests to test for rate-limit throttling."""
         findings: list[Finding] = []
@@ -82,36 +88,33 @@ class RateLimitCheck(BaseCheck):
         last_status = 0
         last_body = ""
 
-        try:
-            for _ in range(burst_size):
-                response = client.request(endpoint.method, url)
-                last_status = response.status_code
-                last_body = response.text
-                if response.status_code == 429 or _has_rate_limit_headers(response):
-                    rate_limit_enforced = True
-                    break
+        for _ in range(burst_size):
+            response = client.request(endpoint.method, url)
+            last_status = response.status_code
+            last_body = response.text
+            if response.status_code == 429 or _has_rate_limit_headers(response):
+                rate_limit_enforced = True
+                break
 
-            if not rate_limit_enforced and (200 <= last_status < 300 or last_status in (401, 403)):
-                findings.append(
-                    Finding(
-                        check_id=self.check_id,
-                        endpoint=f"{endpoint.method} {endpoint.path}",
-                        severity=Severity.HIGH,
-                        title="Missing Rate Limiting Detected",
-                        description=(
-                            f"Server accepted {burst_size} rapid requests without HTTP 429 "
-                            "or rate-limit headers."
-                        ),
-                        evidence=Evidence(
-                            request_method=endpoint.method,
-                            request_url=url,
-                            response_status=last_status,
-                            response_body_excerpt=redact_secrets(last_body[:200]),
-                        ),
-                        remediation=self.remediation,
-                    )
+        if not rate_limit_enforced and (200 <= last_status < 300 or last_status in (401, 403)):
+            findings.append(
+                Finding(
+                    check_id=self.check_id,
+                    endpoint=f"{endpoint.method} {endpoint.path}",
+                    severity=Severity.HIGH,
+                    title="Missing Rate Limiting Detected",
+                    description=(
+                        f"Server accepted {burst_size} rapid requests without HTTP 429 "
+                        "or rate-limit headers."
+                    ),
+                    evidence=Evidence(
+                        request_method=endpoint.method,
+                        request_url=url,
+                        response_status=last_status,
+                        response_body_excerpt=redact_secrets(last_body[:200]),
+                    ),
+                    remediation=self.remediation,
                 )
-        except (requests.RequestException, ValueError):
-            return findings
+            )
 
         return findings

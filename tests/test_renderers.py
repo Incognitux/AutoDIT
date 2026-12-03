@@ -2,7 +2,7 @@
 
 import json
 
-from autodit.models import Evidence, Finding, Severity
+from autodit.models import Evidence, Finding, ScanError, Severity
 from autodit.reporting.renderers import render_json, render_markdown, summarize_findings
 
 
@@ -70,3 +70,17 @@ def test_renderers_include_timestamp_only_when_requested() -> None:
 
     md = render_markdown(findings, include_timestamp=True)
     assert "Generated At:" in md
+
+
+def test_renderers_explicit_error_status_never_reports_clean() -> None:
+    err = ScanError(endpoint="GET /api/v1/items", check_id="DATA-001", message="Connection refused")
+
+    parsed = json.loads(render_json([], errors=[err], scan_status="failed"))
+    assert parsed["summary"]["status"] == "failed"
+    assert parsed["summary"]["error_count"] == 1
+    assert parsed["errors"][0]["check_id"] == "DATA-001"
+
+    md = render_markdown([], errors=[err], scan_status="failed")
+    assert "Scan Status: FAILED" in md
+    assert "No security vulnerabilities detected." not in md
+    assert "## Scan Errors" in md
