@@ -9,7 +9,7 @@ from autodit.models import RoleContext, ScanConfig, Severity
 from autodit.reporting.prioritizer import SEVERITY_ORDER, prioritize_findings
 from autodit.reporting.renderers import render_json, render_markdown, summarize_findings
 from autodit.scanner.engine import run_scan
-from autodit.scanner.http_client import is_local_or_private_target
+from autodit.scanner.http_client import is_local_or_private_target, validate_target_url
 from autodit.scanner.roles import load_roles_file
 
 
@@ -116,6 +116,11 @@ def scan(
     include_timestamp: bool,
 ) -> None:
     """Scan an API target against an OpenAPI specification."""
+    try:
+        validate_target_url(target)
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+
     if not allow_remote and not is_local_or_private_target(target):
         raise click.ClickException(
             f"Target '{target}' is external. Scanning remote targets requires --allow-remote."

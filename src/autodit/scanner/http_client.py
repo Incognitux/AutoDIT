@@ -3,13 +3,15 @@
 import ipaddress
 import re
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 
 import requests
 
 DEFAULT_TIMEOUT = 5.0
+MAX_REDIRECTS = 5
 DEFAULT_UUID_PLACEHOLDER = "00000000-0000-4000-8000-000000000001"
 ALLOWED_LOCAL_HOSTNAMES = {"localhost", "127.0.0.1", "::1"}
+ALLOWED_SCHEMES = {"http", "https"}
 _PATH_PARAM_PATTERN = re.compile(r"\{([^}]+)\}")
 
 REDACT_HEADER_KEYS = {
@@ -40,10 +42,23 @@ REDACT_PATTERNS = [
 ]
 
 
+def validate_target_url(url: str) -> None:
+    """Validate that url uses http/https and includes a non-empty hostname."""
+    parsed = urlparse(url)
+    if parsed.scheme.lower() not in ALLOWED_SCHEMES or not parsed.hostname:
+        raise ValueError(
+            f"Invalid target URL '{url}': expected an http:// or https:// URL with a hostname."
+        )
+
+
 def is_local_or_private_target(url: str) -> bool:
     """Validate whether target URL points to localhost or private RFC1918/RFC4193 addresses."""
     parsed = urlparse(url)
+    if parsed.scheme.lower() not in ALLOWED_SCHEMES:
+        return False
     hostname = parsed.hostname or ""
+    if not hostname:
+        return False
 
     if hostname in ALLOWED_LOCAL_HOSTNAMES or hostname.endswith((".local", ".localhost")):
         return True
@@ -118,17 +133,63 @@ class SafeHttpClient:
         self.timeout = timeout
         self.session = requests.Session()
 
+    def _check_target_allowed(self, url: str) -> None:
+        validate_target_url(url)
+        if not self.allow_remote and not is_local_or_private_target(url):
+            raise ValueError(
+                f"Target '{url}' is external. Scanning remote targets requires --allow-remote."
+            )
+
     def request(
         self,
         method: str,
         url: str,
         **kwargs: Any,
     ) -> requests.Response:
-        """Execute HTTP request with safety checks and explicit timeouts."""
-        if not self.allow_remote and not is_local_or_private_target(url):
-            raise ValueError(
-                f"Target '{url}' is external. Scanning remote targets requires --allow-remote."
-            )
-
+        """Execute HTTP request with safety checks, explicit timeouts, and safe redirects."""
+        self._check_target_allowed(url)
         kwargs.setdefault("timeout", self.timeout)
-        return self.session.request(method, url, **kwargs)
+
+        follow_redirects = bool(kwargs.pop("allow_redirects", True))
+        current_method = method.upper()
+        current_url = url
+        current_kwargs = dict(kwargs)
+
+        for _ in range(MAX_REDIRECTS + 1):
+            response = self.session.request(
+                current_method, current_url, allow_redirects=False, **current_kwargs
+            )
+            if not follow_redirects or response.status_code not in (301, 302, 303, 307, 308):
+                return response
+
+            location = response.headers.get("Location")
+            if not location:
+                return response
+
+            next_url = urljoin(current_url, location)
+            self._check_target_allowed(next_url)
+
+            # Strip auth/cookie headers if redirecting across origins
+            orig_parsed = urlparse(current_url)
+            next_parsed = urlparse(next_url)
+            if (orig_parsed.scheme, orig_parsed.netloc) != (
+                next_parsed.scheme,
+                next_parsed.netloc,
+            ) and isinstance(current_kwargs.get("headers"), dict):
+                current_kwargs["headers"] = {
+                    k: v
+                    for k, v in current_kwargs["headers"].items()
+                    if k.lower() not in REDACT_HEADER_KEYS
+                    and not any(sub in k.lower() for sub in _SENSITIVE_HEADER_SUBSTRINGS)
+                }
+
+            if response.status_code in (301, 302, 303) and current_method not in ("GET", "HEAD"):
+                current_method = "GET"
+                current_kwargs.pop("data", None)
+                current_kwargs.pop("json", None)
+
+            current_url = next_url
+
+        raise requests.TooManyRedirects(
+            f"Exceeded maximum redirects ({MAX_REDIRECTS}) for '{url}'."
+        )
