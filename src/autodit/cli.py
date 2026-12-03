@@ -7,7 +7,7 @@ import click
 from autodit.ingestion.parser import parse_openapi_spec
 from autodit.models import RoleContext, ScanConfig, Severity
 from autodit.reporting.prioritizer import SEVERITY_ORDER, prioritize_findings
-from autodit.reporting.renderers import render_json, render_markdown
+from autodit.reporting.renderers import render_json, render_markdown, summarize_findings
 from autodit.scanner.engine import run_scan
 from autodit.scanner.http_client import is_local_or_private_target
 from autodit.scanner.roles import load_roles_file
@@ -93,6 +93,12 @@ def cli() -> None:
     default=None,
     help="Optional JSON/YAML file defining multi-role contexts.",
 )
+@click.option(
+    "--include-timestamp",
+    is_flag=True,
+    default=False,
+    help="Include UTC timestamp in report output (disables byte-identical determinism).",
+)
 def scan(
     spec: Path,
     target: str,
@@ -107,6 +113,7 @@ def scan(
     alt_user_token: str | None,
     admin_token: str | None,
     roles_file: Path | None,
+    include_timestamp: bool,
 ) -> None:
     """Scan an API target against an OpenAPI specification."""
     if not allow_remote and not is_local_or_private_target(target):
@@ -147,13 +154,19 @@ def scan(
     findings = prioritize_findings(raw_findings)
 
     rendered = (
-        render_json(findings) if report_format.lower() == "json" else render_markdown(findings)
+        render_json(findings, include_timestamp=include_timestamp)
+        if report_format.lower() == "json"
+        else render_markdown(findings, include_timestamp=include_timestamp)
     )
 
     if output is not None:
+        counts = summarize_findings(findings)
+        summary_str = ", ".join(
+            f"{sev}={counts[sev]}" for sev in ("CRITICAL", "HIGH", "MEDIUM", "LOW")
+        )
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_text(rendered + "\n", encoding="utf-8")
-        click.echo(f"Report written to {output} ({len(findings)} finding(s))")
+        click.echo(f"Report written to {output} ({len(findings)} finding(s): {summary_str})")
     else:
         click.echo(rendered)
 

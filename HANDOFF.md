@@ -22,6 +22,18 @@ Use this file to coordinate work across multiple AI agents or sessions without s
 
 ## Handoff Notes
 
+### 2026-12-03 — Completed `P2-2` (Report Summary Polish & Determinism)
+- **Completed**:
+  - Added `summarize_findings()` in `src/autodit/reporting/renderers.py` and included deterministic `CRITICAL`/`HIGH`/`MEDIUM`/`LOW` severity counts in both `render_json()` (`summary.total`, `summary.by_severity`) and `render_markdown()` (`Severity Breakdown`).
+  - Kept wall-clock timestamps opt-in only via `include_timestamp` / `--include-timestamp` in `src/autodit/cli.py`, preserving byte-identical determinism by default; included severity breakdown in CLI `--output` status message.
+  - Updated `tests/test_cli.py` and added `tests/test_renderers.py` verifying severity counts, default determinism, and opt-in timestamp behavior.
+- **Checks observed**:
+  - `.venv/bin/python -m pytest -v`: **78 passed** in 1.23s.
+  - `.venv/bin/ruff check .`: **All checks passed**.
+  - `.venv/bin/ruff format --check .`: **40 files already formatted**.
+  - `.venv/bin/python -m mypy src`: **Success: no issues found in 19 source files**.
+- **Recommended next tasks**: All P1 and P2 tasks are complete. Future scope items (`FUT-1`, `FUT-2`, `FUT-3`) await explicit user direction.
+
 ### 2026-12-03 — Completed `P2-1` (Pre-Commit Hook & GitHub Actions CI)
 - **Completed**:
   - Added `.pre-commit-hooks.yaml` exposing `autodit` (`autodit scan`) for OpenAPI/Swagger specs.

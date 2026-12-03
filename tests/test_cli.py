@@ -72,9 +72,13 @@ def test_cli_scan_json_stdout(tmp_path: Path) -> None:
 
     assert result.exit_code == 0
     payload = json.loads(result.output)
-    assert len(payload) == 1
-    assert payload[0]["check_id"] == "AUTH-001"
-    assert payload[0]["severity"] == "HIGH"
+    assert payload["summary"] == {
+        "total": 1,
+        "by_severity": {"CRITICAL": 0, "HIGH": 1, "MEDIUM": 0, "LOW": 0},
+    }
+    assert len(payload["findings"]) == 1
+    assert payload["findings"][0]["check_id"] == "AUTH-001"
+    assert payload["findings"][0]["severity"] == "HIGH"
 
 
 def test_cli_scan_output_file(tmp_path: Path) -> None:
@@ -99,7 +103,13 @@ def test_cli_scan_output_file(tmp_path: Path) -> None:
 
     assert result.exit_code == 0
     assert out_file.exists()
-    assert json.loads(out_file.read_text(encoding="utf-8")) == []
+    assert json.loads(out_file.read_text(encoding="utf-8")) == {
+        "summary": {
+            "total": 0,
+            "by_severity": {"CRITICAL": 0, "HIGH": 0, "MEDIUM": 0, "LOW": 0},
+        },
+        "findings": [],
+    }
 
 
 def test_cli_scan_fail_on_threshold(tmp_path: Path) -> None:

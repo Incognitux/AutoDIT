@@ -1,0 +1,72 @@
+"""Unit tests for deterministic JSON/Markdown renderers and severity summaries."""
+
+import json
+
+from autodit.models import Evidence, Finding, Severity
+from autodit.reporting.renderers import render_json, render_markdown, summarize_findings
+
+
+def _make_finding(severity: Severity, check_id: str = "AUTH-001") -> Finding:
+    return Finding(
+        check_id=check_id,
+        endpoint="GET /api/v1/items",
+        severity=severity,
+        title=f"{severity.value} Finding",
+        description="Finding description.",
+        evidence=Evidence(
+            request_method="GET",
+            request_url="http://127.0.0.1:5050/api/v1/items",
+            response_status=200,
+            response_body_excerpt='{"ok": true}',
+        ),
+        remediation="Fix issue.",
+    )
+
+
+def test_summarize_findings_counts_all_severities() -> None:
+    findings = [
+        _make_finding(Severity.CRITICAL),
+        _make_finding(Severity.HIGH),
+        _make_finding(Severity.HIGH, check_id="DATA-001"),
+        _make_finding(Severity.LOW, check_id="RATE-001"),
+    ]
+    assert summarize_findings(findings) == {
+        "CRITICAL": 1,
+        "HIGH": 2,
+        "MEDIUM": 0,
+        "LOW": 1,
+    }
+
+
+def test_render_json_and_markdown_deterministic_by_default() -> None:
+    findings = [_make_finding(Severity.CRITICAL), _make_finding(Severity.MEDIUM, "DATA-001")]
+
+    json_one = render_json(findings)
+    json_two = render_json(findings)
+    assert json_one == json_two
+
+    parsed = json.loads(json_one)
+    assert "generated_at" not in parsed["summary"]
+    assert parsed["summary"]["total"] == 2
+    assert parsed["summary"]["by_severity"] == {
+        "CRITICAL": 1,
+        "HIGH": 0,
+        "MEDIUM": 1,
+        "LOW": 0,
+    }
+
+    md_one = render_markdown(findings)
+    md_two = render_markdown(findings)
+    assert md_one == md_two
+    assert "Severity Breakdown: CRITICAL: 1 | HIGH: 0 | MEDIUM: 1 | LOW: 0" in md_one
+    assert "Generated At:" not in md_one
+
+
+def test_renderers_include_timestamp_only_when_requested() -> None:
+    findings = [_make_finding(Severity.LOW)]
+
+    parsed = json.loads(render_json(findings, include_timestamp=True))
+    assert "generated_at" in parsed["summary"]
+
+    md = render_markdown(findings, include_timestamp=True)
+    assert "Generated At:" in md

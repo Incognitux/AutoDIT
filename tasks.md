@@ -12,11 +12,11 @@
 | **Data Models** | Done | `src/autodit/models.py` (`Severity`, `Endpoint`, `Evidence`, `Finding`, `ScanConfig`) |
 | **OpenAPI Ingestion** | Done | `src/autodit/ingestion/parser.py` parses & validates OpenAPI 3.x |
 | **Scanner Engine** | Done | `src/autodit/scanner/engine.py`, `base_check.py`, `http_client.py` (timeout, localhost guard, redaction) |
-| **Checks (MVP)** | Partial | `AUTH-001` (unauth only), `DATA-001` (4 regexes, 3 keys, no schema diff), `RATE-001` (50-req burst, no header check) |
-| **Reporting** | Done | `src/autodit/reporting/prioritizer.py` & `renderers.py` (JSON + Markdown) |
-| **CLI** | Done | `src/autodit/cli.py` wired to `parse_openapi_spec` -> `run_scan` -> `prioritize_findings` -> `render_json`/`render_markdown`, with `--fail-on` and `--allow-remote` guard |
-| **Test Suite** | Passing (38 tests) | `38 passed` via `.venv/bin/python -m pytest` (includes `tests/test_cli.py`); `test_scan_vulnerable.py` & `test_scan_hardened.py` still use `MagicMock` |
-| **Linter / Typecheck** | Clean | `ruff check .` passes; `mypy src` passes (`0` errors across 19 source files) |
+| **Checks (MVP)** | Done | `AUTH-001` (unauth + multi-role BFLA/BOLA), `DATA-001` (expanded patterns, Luhn, entropy, schema diffing, dynamic path params), `RATE-001` (headers, benign skip, read-only guardrail) |
+| **Reporting** | Done | `src/autodit/reporting/prioritizer.py` & `renderers.py` (deterministic JSON + Markdown with severity summaries) |
+| **CLI** | Done | `src/autodit/cli.py` wired to `parse_openapi_spec` -> `run_scan` -> `prioritize_findings` -> `render_json`/`render_markdown`, with `--fail-on`, `--allow-remote`, `--allow-state-changing`, `--rate-burst`, role flags, and `--include-timestamp` |
+| **Test Suite** | Passing (78 tests) | `78 passed` via `.venv/bin/python -m pytest` (unit + live `vuln_api` integration & determinism tests) |
+| **Linter / Typecheck** | Clean | `ruff check .` passes; `ruff format --check .` passes; `mypy src` passes (`0` errors across 19 source files) |
 
 ---
 
@@ -120,7 +120,7 @@
   - Add `.pre-commit-hooks.yaml` exposing `autodit` as a pre-commit hook.
 
 ### `[P2-2]` Report polish & exit-code ergonomics
-- **Status**: `[ ]` Todo
+- **Status**: `[x]` Done
 - **Files**: `src/autodit/reporting/renderers.py`, `src/autodit/cli.py`
 - **Dependencies**: `P0-1`
 - **Scope**:
