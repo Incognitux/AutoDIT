@@ -53,3 +53,45 @@ def test_prioritize_findings_sorting() -> None:
     # High should come before Low
     assert prioritized[0].severity == Severity.HIGH
     assert prioritized[1].severity == Severity.LOW
+
+
+def test_prioritize_findings_compound_upgrade_from_base_severities() -> None:
+    dummy_evidence = Evidence(
+        request_method="GET",
+        request_url="http://localhost:5050/users",
+        response_status=200,
+    )
+
+    rate_only = Finding(
+        check_id="RATE-001",
+        endpoint="GET /",
+        severity=Severity.LOW,
+        title="Missing Rate Limiting Detected",
+        description="No rate limit",
+        evidence=dummy_evidence,
+        remediation="Add rate limit",
+    )
+    data_finding = Finding(
+        check_id="DATA-001",
+        endpoint="GET /users",
+        severity=Severity.MEDIUM,
+        title="Excessive Data Exposure Detected",
+        description="Email leaked",
+        evidence=dummy_evidence,
+        remediation="Filter fields",
+    )
+    rate_with_data = Finding(
+        check_id="RATE-001",
+        endpoint="GET /users",
+        severity=Severity.LOW,
+        title="Missing Rate Limiting Detected",
+        description="No rate limit",
+        evidence=dummy_evidence,
+        remediation="Add rate limit",
+    )
+
+    prioritized = prioritize_findings([rate_only, data_finding, rate_with_data])
+    by_pair = {(f.check_id, f.endpoint): f.severity for f in prioritized}
+    assert by_pair[("RATE-001", "GET /")] == Severity.LOW
+    assert by_pair[("DATA-001", "GET /users")] == Severity.MEDIUM
+    assert by_pair[("RATE-001", "GET /users")] == Severity.MEDIUM

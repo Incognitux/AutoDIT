@@ -260,3 +260,11 @@ def test_auth_check_ignores_empty_token_role_and_rejects_blank_role_name(tmp_pat
     empty_yaml.write_text("", encoding="utf-8")
     with pytest.raises(ValueError, match="must contain a list"):
         load_roles_file(empty_yaml)
+
+
+def test_redact_secrets_preserves_json_closing_quote() -> None:
+    from autodit.scanner.http_client import redact_secrets
+
+    payload = '{"email": "a@b.com", "password": "secret123", "username": "name1"}'
+    redacted = redact_secrets(payload)
+    assert redacted == '{"email": "a@b.com", "password": "[REDACTED]", "username": "name1"}'

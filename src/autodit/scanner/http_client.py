@@ -74,7 +74,7 @@ def redact_secrets(text: str) -> str:
     """Redact sensitive credentials and tokens from text excerpts."""
     redacted = text
     for pattern in REDACT_PATTERNS:
-        if r"\2" in pattern.pattern:
+        if pattern.groups >= 2:
             redacted = pattern.sub(r"\1[REDACTED]\2", redacted)
         elif pattern.groups >= 1:
             redacted = pattern.sub(r"\1[REDACTED]", redacted)

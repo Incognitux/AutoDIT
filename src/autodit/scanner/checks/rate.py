@@ -101,7 +101,7 @@ class RateLimitCheck(BaseCheck):
                 Finding(
                     check_id=self.check_id,
                     endpoint=f"{endpoint.method} {endpoint.path}",
-                    severity=Severity.HIGH,
+                    severity=Severity.LOW,
                     title="Missing Rate Limiting Detected",
                     description=(
                         f"Server accepted {burst_size} rapid requests without HTTP 429 "

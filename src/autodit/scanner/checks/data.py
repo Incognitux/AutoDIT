@@ -159,7 +159,7 @@ class DataExposureCheck(BaseCheck):
                     Finding(
                         check_id=self.check_id,
                         endpoint=f"{endpoint.method} {endpoint.path}",
-                        severity=Severity.HIGH,
+                        severity=Severity.MEDIUM,
                         title="Excessive Data Exposure Detected",
                         description=(
                             f"Sensitive data patterns/keys ({', '.join(all_matches)}) detected in response payload."
