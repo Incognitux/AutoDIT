@@ -46,8 +46,9 @@ def _has_rate_limit_headers(response: requests.Response) -> bool:
     headers = getattr(response, "headers", None)
     if not isinstance(headers, Mapping):
         return False
-    lowered = {str(k).lower() for k in headers}
-    return any(key in lowered for key in RATE_LIMIT_HEADERS)
+    return any(
+        str(k).lower() in RATE_LIMIT_HEADERS and bool(str(v).strip()) for k, v in headers.items()
+    )
 
 
 @CheckRegistry.register
@@ -90,7 +91,7 @@ class RateLimitCheck(BaseCheck):
                     rate_limit_enforced = True
                     break
 
-            if not rate_limit_enforced and last_status in (200, 401, 403):
+            if not rate_limit_enforced and (200 <= last_status < 300 or last_status in (401, 403)):
                 findings.append(
                     Finding(
                         check_id=self.check_id,

@@ -85,3 +85,28 @@ def test_rate_limit_respects_configured_burst_size() -> None:
     assert len(findings) == 1
     assert mock_req.call_count == 5
     assert "5 rapid requests" in findings[0].description
+
+
+def test_rate_limit_ignores_empty_headers_and_flags_201_on_state_changing() -> None:
+    endpoint = Endpoint(method="POST", path="/api/v1/items")
+    config = ScanConfig(
+        target_url="http://127.0.0.1:5050",
+        allow_state_changing=True,
+        rate_limit_burst=3,
+    )
+
+    mock_resp = MagicMock()
+    mock_resp.status_code = 201
+    mock_resp.text = '{"id": 1}'
+    mock_resp.headers = {"X-RateLimit-Limit": "   "}
+
+    with patch(
+        "autodit.scanner.http_client.requests.Session.request",
+        return_value=mock_resp,
+    ) as mock_req:
+        findings = run_scan([endpoint], config)
+
+    assert len(findings) == 1
+    assert findings[0].check_id == "RATE-001"
+    # 1 request from DATA-001 + 3 burst requests from RATE-001 (AUTH-001 skipped when auth_required=False)
+    assert mock_req.call_count == 4

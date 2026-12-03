@@ -257,3 +257,26 @@ def test_cli_scan_state_changing_and_rate_burst_flags(tmp_path: Path) -> None:
     assert result.exit_code == 0
     assert captured_configs[0].allow_state_changing is True
     assert captured_configs[0].rate_limit_burst == 15
+
+
+def test_cli_scan_include_timestamp_flag(tmp_path: Path) -> None:
+    spec = _sample_spec(tmp_path)
+    runner = CliRunner()
+
+    with patch("autodit.cli.run_scan", return_value=[_sample_finding()]):
+        result = runner.invoke(
+            cli,
+            [
+                "scan",
+                str(spec),
+                "--target",
+                "http://127.0.0.1:5050",
+                "--format",
+                "json",
+                "--include-timestamp",
+            ],
+        )
+
+    assert result.exit_code == 0
+    payload = json.loads(result.output)
+    assert "generated_at" in payload["summary"]
