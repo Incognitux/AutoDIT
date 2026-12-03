@@ -72,7 +72,7 @@
     - Redact all tokens/headers in `Evidence.request_headers` via `sanitize_headers()`.
 
 ### `[P1-2]` Upgrade `DATA-001` with OpenAPI schema diffing, expanded fingerprints & path-param resolution
-- **Status**: `[ ]` Todo
+- **Status**: `[x]` Done
 - **Files**: `src/autodit/scanner/fingerprints.py`, `src/autodit/scanner/checks/data.py`, `tests/test_fingerprints.py`
 - **Dependencies**: None
 - **Scope**:

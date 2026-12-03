@@ -22,6 +22,18 @@ Use this file to coordinate work across multiple AI agents or sessions without s
 
 ## Handoff Notes
 
+### 2026-12-03 — Completed `P1-2` (`DATA-001` Schema Diffing, Fingerprints & Path-Param Resolution)
+- **Completed**:
+  - Expanded `src/autodit/scanner/fingerprints.py` with `email`, `phone`, `api_key`, Luhn-validated `credit_card` (`is_valid_luhn`), deterministic `shannon_entropy` + `find_high_entropy_strings`, and JSON-aware `inspect_payload_for_sensitive_keys`.
+  - Upgraded `src/autodit/scanner/checks/data.py` (`DATA-001`) to resolve path parameters dynamically via `resolve_path_params()`, extract declared OpenAPI `200`/`201` schema properties (`extract_declared_properties`), and flag undeclared JSON keys (`find_undeclared_fields`) plus high-entropy/pattern leaks.
+  - Added positive and negative unit tests for all new patterns, Luhn validation, Shannon entropy, path resolution, and schema diffing in `tests/test_fingerprints.py`.
+- **Checks observed**:
+  - `.venv/bin/python -m pytest -q`: **61 passed** in 0.53s.
+  - `.venv/bin/ruff check .`: **All checks passed**.
+  - `.venv/bin/ruff format --check src tests vuln_api`: **32 files already formatted**.
+  - `.venv/bin/python -m mypy src`: **Success: no issues found in 19 source files**.
+- **Recommended next tasks**: `P1-3` (`RATE-001` header detection & read-only default safety guardrail).
+
 ### 2026-12-03 — Completed `P1-1` (Multi-Role State Simulation in `AUTH-001`)
 - **Completed**:
   - Moved `RoleContext` (with `privilege` field) and added `roles: list[RoleContext]` on `ScanConfig` in `src/autodit/models.py`; re-exported `RoleContext` and added `PRIVILEGE_RANK` + `load_roles_file()` in `src/autodit/scanner/roles.py`.

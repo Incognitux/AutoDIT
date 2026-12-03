@@ -1,8 +1,19 @@
-"""Unit tests for heuristic data fingerprints with positive and negative samples."""
+"""Unit tests for heuristic data fingerprints, schema diffing, and path resolution."""
+
+from unittest.mock import MagicMock, patch
 
 import pytest
 
-from autodit.scanner.fingerprints import find_sensitive_matches, inspect_payload_for_sensitive_keys
+from autodit.models import Endpoint, ScanConfig
+from autodit.scanner.checks.data import DataExposureCheck
+from autodit.scanner.fingerprints import (
+    find_high_entropy_strings,
+    find_sensitive_matches,
+    inspect_payload_for_sensitive_keys,
+    is_valid_luhn,
+    shannon_entropy,
+)
+from autodit.scanner.http_client import DEFAULT_UUID_PLACEHOLDER, resolve_path_params
 
 
 @pytest.mark.parametrize(
@@ -11,6 +22,12 @@ from autodit.scanner.fingerprints import find_sensitive_matches, inspect_payload
         ("SSN number is 123-45-6789 here", "ssn"),
         ("Hash: $2b$12$e8kPj91gK.9uL128.9s1abcde12345678901234567890123", "password_hash"),
         ("Internal db identifier usr_sec_00984a123 detected", "internal_db_id"),
+        ("Contact admin@example.org for details", "email"),
+        ("Call support at +1-555-234-5678", "phone"),
+        ("Call support at (555) 234-5678", "phone"),
+        ("Stripe key sk_live_51H8abcdef1234567890XYZ", "api_key"),
+        ("GitHub token ghp_AbCdEfGhIjKlMnOpQrStUvWxYz123456", "api_key"),
+        ("Card 4532-0151-1283-0366 charged", "credit_card"),
     ],
 )
 def test_fingerprints_positive_matches(sample: str, expected_match: str) -> None:
@@ -25,11 +42,27 @@ def test_fingerprints_positive_matches(sample: str, expected_match: str) -> None
         "Phone number format 1234567890",
         "Order ID 984712 and zip 10001",
         "Public API status OK",
+        "Invalid card 4532-0151-1283-0367 rejected",
+        "Repeated digits 1111111111111111 ignored",
+        "Version v2.4.12 build 20261203",
     ],
 )
 def test_fingerprints_negative_matches(clean_sample: str) -> None:
     matches = find_sensitive_matches(clean_sample)
     assert matches == []
+
+
+def test_luhn_and_entropy_helpers() -> None:
+    assert is_valid_luhn("4532015112830366")
+    assert not is_valid_luhn("4532015112830367")
+    assert not is_valid_luhn("0000000000000000")
+
+    assert shannon_entropy("") == 0.0
+    assert find_high_entropy_strings('{"secret": "aB9kL2mP8qR4tV7wX1zY5cD3fG6hJ0nM"}') == [
+        "high_entropy_secret"
+    ]
+    assert find_high_entropy_strings('{"message": "StandardStatusResponseText"}') == []
+    assert find_high_entropy_strings('{"url": "https://localhost:5050/api/v1/health"}') == []
 
 
 def test_inspect_payload_keys() -> None:
@@ -41,3 +74,62 @@ def test_inspect_payload_keys() -> None:
     clean_payload = '{"username": "geralt", "email": "geralt@example.com"}'
     clean_detected = inspect_payload_for_sensitive_keys(clean_payload)
     assert clean_detected == []
+
+
+def test_resolve_path_params_by_schema_type() -> None:
+    resolved = resolve_path_params(
+        "/api/v1/orgs/{org_id}/users/{username}/items/{item_uuid}",
+        parameters=[
+            {"name": "org_id", "in": "path", "schema": {"type": "integer"}},
+            {"name": "username", "in": "path", "schema": {"type": "string"}},
+            {"name": "item_uuid", "in": "path", "schema": {"type": "string", "format": "uuid"}},
+        ],
+    )
+    assert resolved == f"/api/v1/orgs/1/users/test/items/{DEFAULT_UUID_PLACEHOLDER}"
+
+
+def test_data_check_schema_diffing_flags_undeclared_and_allows_declared() -> None:
+    endpoint = Endpoint(
+        method="GET",
+        path="/api/v1/accounts/{account_slug}",
+        parameters=[{"name": "account_slug", "in": "path", "schema": {"type": "string"}}],
+        response_schemas={
+            "200": {
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "id": {"type": "integer"},
+                                "username": {"type": "string"},
+                                "email": {"type": "string"},
+                            },
+                        }
+                    }
+                }
+            }
+        },
+    )
+    config = ScanConfig(target_url="http://127.0.0.1:5050")
+
+    clean_resp = MagicMock()
+    clean_resp.status_code = 200
+    clean_resp.text = '{"id": 1, "username": "alice", "email": "alice@example.com"}'
+
+    with patch(
+        "autodit.scanner.http_client.requests.Session.request",
+        return_value=clean_resp,
+    ) as mock_req:
+        assert DataExposureCheck().run(endpoint, config) == []
+        assert mock_req.call_args[0][1].endswith("/api/v1/accounts/test")
+
+    leaky_resp = MagicMock()
+    leaky_resp.status_code = 200
+    leaky_resp.text = (
+        '{"id": 1, "username": "alice", "email": "alice@example.com", "internal_note": "vip"}'
+    )
+    with patch("autodit.scanner.http_client.requests.Session.request", return_value=leaky_resp):
+        findings = DataExposureCheck().run(endpoint, config)
+
+    assert len(findings) == 1
+    assert "undeclared_field:internal_note" in findings[0].description
