@@ -108,12 +108,14 @@ autodit scan openapi.yaml --target http://127.0.0.1:5050 \
   --admin-token "<admin-jwt>"
 ```
 
-### Sample Output
+### Sample Output (`--allow-state-changing`)
 
 ```text
 # AutoDIT Security Audit Report
 
+Scan Status: COMPLETED
 Total Findings: 5
+Severity Breakdown: CRITICAL: 0 | HIGH: 5 | MEDIUM: 0 | LOW: 0
 
 ### [HIGH] Broken Authentication Detected (`AUTH-001`)
 - **Endpoint**: `GET /api/v1/admin/dashboard`

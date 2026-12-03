@@ -32,7 +32,13 @@ def _build_remote_test_app() -> FastAPI:
     def list_items(request: Request) -> JSONResponse:
         return JSONResponse(
             status_code=200,
-            content={"items": ["ok"], "auth_seen": "Authorization" in request.headers},
+            content={
+                "items": ["ok"],
+                "auth_seen": "Authorization" in request.headers,
+                "cookie_seen": "Cookie" in request.headers,
+                "token_header_seen": "X-Auth-Token" in request.headers,
+                "custom_seen": request.headers.get("X-Custom"),
+            },
             headers={"X-RateLimit-Limit": "100", "X-RateLimit-Remaining": "99"},
         )
 
@@ -197,3 +203,93 @@ def test_http_client_enforces_explicit_timeout(controlled_server_port: int) -> N
     client = SafeHttpClient(allow_remote=False, timeout=0.05)
     with pytest.raises(requests.Timeout):
         client.request("GET", f"http://127.0.0.1:{controlled_server_port}/api/v1/slow")
+
+
+def test_cross_origin_redirects_strip_sensitive_headers_across_host_port_and_scheme(
+    controlled_server_port: int,
+) -> None:
+    local_base = f"http://127.0.0.1:{controlled_server_port}"
+    sensitive_headers = {
+        "Authorization": "Bearer secret-jwt",
+        "Cookie": "session=secret-cookie",
+        "X-Auth-Token": "secret-x-auth",
+        "X-Custom": "keep-me",
+    }
+
+    # 1. Hostname change (127.0.0.1 -> localhost) strips sensitive headers
+    client = SafeHttpClient(allow_remote=False)
+    host_target = f"http://localhost:{controlled_server_port}/api/v1/items"
+    resp_host = client.request(
+        "GET",
+        f"{local_base}/api/v1/redirect-external?target={host_target}",
+        headers=sensitive_headers,
+    )
+    assert resp_host.status_code == 200
+    body = resp_host.json()
+    assert body["auth_seen"] is False
+    assert body["cookie_seen"] is False
+    assert body["token_header_seen"] is False
+    assert body["custom_seen"] == "keep-me"
+
+    # 2. Port change strips sensitive headers (verified with second live uvicorn port)
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind(("127.0.0.1", 0))
+        second_port = int(sock.getsockname()[1])
+    cfg2 = uvicorn.Config(
+        _build_remote_test_app(), host="127.0.0.1", port=second_port, log_level="error"
+    )
+    srv2 = uvicorn.Server(cfg2)
+    t2 = threading.Thread(target=srv2.run, daemon=True)
+    t2.start()
+    try:
+        for _ in range(50):
+            try:
+                requests.get(f"http://127.0.0.1:{second_port}/api/v1/items", timeout=0.5)
+                break
+            except requests.RequestException:
+                time.sleep(0.05)
+
+        port_target = f"http://127.0.0.1:{second_port}/api/v1/items"
+        resp_port = client.request(
+            "GET",
+            f"{local_base}/api/v1/redirect-external?target={port_target}",
+            headers=sensitive_headers,
+        )
+        assert resp_port.status_code == 200
+        port_body = resp_port.json()
+        assert port_body["auth_seen"] is False
+        assert port_body["cookie_seen"] is False
+        assert port_body["token_header_seen"] is False
+        assert port_body["custom_seen"] == "keep-me"
+    finally:
+        srv2.should_exit = True
+        t2.join(timeout=5.0)
+
+    # 3. Scheme change (http -> https) strips sensitive headers
+    hop1 = requests.Response()
+    hop1.status_code = 302
+    hop1.headers["Location"] = f"https://127.0.0.1:{controlled_server_port}/api/v1/items"
+    hop2 = requests.Response()
+    hop2.status_code = 200
+    hop2._content = b'{"ok": true}'
+
+    seen_headers: list[dict[str, str]] = []
+
+    def _mock_session_req(
+        _self: object, _method: str, _url: str, **kwargs: Any
+    ) -> requests.Response:
+        seen_headers.append(dict(kwargs.get("headers") or {}))
+        return hop1 if len(seen_headers) == 1 else hop2
+
+    with patch("autodit.scanner.http_client.requests.Session.request", new=_mock_session_req):
+        scheme_resp = client.request("GET", f"{local_base}/start", headers=sensitive_headers)
+    assert scheme_resp.status_code == 200
+    assert seen_headers[1] == {"X-Custom": "keep-me"}
+
+    # 4. --allow-remote still rejects non-http(s) schemes on redirect
+    remote_client = SafeHttpClient(allow_remote=True)
+    with pytest.raises(ValueError, match="Invalid target URL"):
+        remote_client.request(
+            "GET",
+            f"{local_base}/api/v1/redirect-external?target=ftp://127.0.0.1:{controlled_server_port}/x",
+        )

@@ -81,6 +81,14 @@ def flaky_api_url() -> Iterator[str]:
             headers={"X-RateLimit-Limit": "100", "X-RateLimit-Remaining": "99"},
         )
 
+    @app.get("/api/v1/vuln-admin")
+    def vuln_admin_route() -> JSONResponse:
+        return JSONResponse(
+            status_code=200,
+            content={"admin": True},
+            headers={"X-RateLimit-Limit": "100", "X-RateLimit-Remaining": "99"},
+        )
+
     @app.get("/api/v1/timeout")
     def timeout_route() -> JSONResponse:
         time.sleep(0.35)
@@ -202,3 +210,48 @@ def test_malformed_wire_http_response_produces_failed_status() -> None:
 
     assert result.status == "failed"
     assert len(result.errors) >= 1
+
+
+def test_incomplete_scan_retains_findings_from_successful_checks(
+    flaky_api_url: str,
+    tmp_path: Path,
+) -> None:
+    spec = _write_spec(
+        tmp_path,
+        """  /api/v1/vuln-admin:
+    get:
+      summary: Vulnerable Admin
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: OK
+  /api/v1/bad-json:
+    get:
+      summary: Bad JSON
+      responses:
+        '200':
+          description: OK
+""",
+    )
+    cli_result = CliRunner().invoke(
+        cli,
+        ["scan", str(spec), "--target", flaky_api_url, "--format", "json"],
+    )
+    assert cli_result.exit_code == 2
+    payload = json.loads(cli_result.stdout)
+    assert payload["summary"]["status"] == "incomplete"
+    assert payload["summary"]["total"] == 1
+    assert payload["summary"]["error_count"] == 1
+    assert payload["findings"][0]["check_id"] == "AUTH-001"
+    assert payload["findings"][0]["endpoint"] == "GET /api/v1/vuln-admin"
+
+    md_result = CliRunner().invoke(
+        cli,
+        ["scan", str(spec), "--target", flaky_api_url, "--format", "markdown"],
+    )
+    assert md_result.exit_code == 2
+    assert "Scan Status: INCOMPLETE" in md_result.stdout
+    assert "Total Findings: 1" in md_result.stdout
+    assert "AUTH-001" in md_result.stdout
+    assert "## Scan Errors" in md_result.stdout

@@ -169,19 +169,21 @@ class SafeHttpClient:
             next_url = urljoin(current_url, location)
             self._check_target_allowed(next_url)
 
-            # Strip auth/cookie headers if redirecting across origins
+            # Strip auth/cookie headers if redirecting across origins (scheme, host, or port)
             orig_parsed = urlparse(current_url)
             next_parsed = urlparse(next_url)
-            if (orig_parsed.scheme, orig_parsed.netloc) != (
-                next_parsed.scheme,
-                next_parsed.netloc,
-            ) and isinstance(current_kwargs.get("headers"), dict):
-                current_kwargs["headers"] = {
-                    k: v
-                    for k, v in current_kwargs["headers"].items()
-                    if k.lower() not in REDACT_HEADER_KEYS
-                    and not any(sub in k.lower() for sub in _SENSITIVE_HEADER_SUBSTRINGS)
-                }
+            if (orig_parsed.scheme.lower(), orig_parsed.netloc.lower()) != (
+                next_parsed.scheme.lower(),
+                next_parsed.netloc.lower(),
+            ):
+                self.session.cookies.clear()
+                if isinstance(current_kwargs.get("headers"), dict):
+                    current_kwargs["headers"] = {
+                        k: v
+                        for k, v in current_kwargs["headers"].items()
+                        if k.lower() not in REDACT_HEADER_KEYS
+                        and not any(sub in k.lower() for sub in _SENSITIVE_HEADER_SUBSTRINGS)
+                    }
 
             if response.status_code in (301, 302, 303) and current_method not in ("GET", "HEAD"):
                 current_method = "GET"
