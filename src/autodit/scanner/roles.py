@@ -34,7 +34,11 @@ def load_roles_file(path: Path) -> list[RoleContext]:
 
     roles: list[RoleContext] = []
     for item in entries:
-        if not isinstance(item, dict) or not item.get("name"):
+        if (
+            not isinstance(item, dict)
+            or not isinstance(item.get("name"), str)
+            or not item["name"].strip()
+        ):
             raise ValueError("Each role entry must be an object with a non-empty 'name'.")
         privilege = str(item.get("privilege", "user")).lower()
         if privilege not in PRIVILEGE_RANK:

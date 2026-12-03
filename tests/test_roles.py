@@ -7,6 +7,7 @@ import pytest
 
 from autodit.models import Endpoint, RoleContext, ScanConfig
 from autodit.scanner.checks.auth import AuthCheck
+from autodit.scanner.http_client import redact_secrets, sanitize_headers
 from autodit.scanner.roles import load_roles_file
 
 
@@ -202,3 +203,60 @@ def test_auth_check_bola_negative_when_alt_user_denied() -> None:
         findings = AuthCheck().run(endpoint, config)
 
     assert findings == []
+
+
+def test_sanitize_headers_and_redact_secrets_cover_auth_tokens() -> None:
+    sanitized = sanitize_headers(
+        {
+            "Authorization": "Bearer secret",
+            "Cookie": "session=abc123",
+            "X-Auth-Token": "tok-123",
+            "X-Secret-Key": "sec-456",
+            "X-Custom": "safe-value",
+        }
+    )
+    assert sanitized == {
+        "Authorization": "[REDACTED]",
+        "Cookie": "[REDACTED]",
+        "X-Auth-Token": "[REDACTED]",
+        "X-Secret-Key": "[REDACTED]",
+        "X-Custom": "safe-value",
+    }
+
+    excerpt = (
+        '{"token": "abc", "password_hash": "$2b$12$hash", '
+        '"api_key": "sk_live_1234567890abcdef1234", '
+        '"jwt": "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.sig123"}'
+    )
+    redacted = redact_secrets(excerpt)
+    assert "abc" not in redacted
+    assert "$2b$12$hash" not in redacted
+    assert "sk_live_1234567890abcdef1234" not in redacted
+    assert "eyJhbGciOiJIUzI1NiJ9" not in redacted
+
+
+def test_auth_check_ignores_empty_token_role_and_rejects_blank_role_name(tmp_path: Path) -> None:
+    endpoint = Endpoint(method="GET", path="/api/v1/admin/dashboard", auth_required=True)
+    config = ScanConfig(
+        target_url="http://127.0.0.1:5050",
+        roles=[RoleContext(name="blank", token="", privilege="low")],
+    )
+
+    with patch(
+        "autodit.scanner.http_client.requests.Session.request",
+        return_value=_mock_response(401, '{"error": "Unauthorized"}'),
+    ) as mock_req:
+        findings = AuthCheck().run(endpoint, config)
+
+    assert findings == []
+    assert mock_req.call_count == 1
+
+    blank_name_file = tmp_path / "blank.json"
+    blank_name_file.write_text('[{"name": "   ", "token": "x"}]', encoding="utf-8")
+    with pytest.raises(ValueError, match="non-empty 'name'"):
+        load_roles_file(blank_name_file)
+
+    empty_yaml = tmp_path / "empty.yaml"
+    empty_yaml.write_text("", encoding="utf-8")
+    with pytest.raises(ValueError, match="must contain a list"):
+        load_roles_file(empty_yaml)

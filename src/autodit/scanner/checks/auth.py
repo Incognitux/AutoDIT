@@ -90,7 +90,7 @@ class AuthCheck(BaseCheck):
                 (
                     r
                     for r in config.roles
-                    if r.privilege != "anonymous" and (r.token is not None or bool(r.headers))
+                    if r.privilege != "anonymous" and (bool(r.token) or bool(r.headers))
                 ),
                 key=lambda r: (PRIVILEGE_RANK.get(r.privilege, 99), r.name),
             )
