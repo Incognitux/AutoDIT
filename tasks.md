@@ -10,13 +10,13 @@
 | Area | Status | Details |
 |---|---|---|
 | **Data Models** | Done | `src/autodit/models.py` (`Severity`, `Endpoint`, `Evidence`, `Finding`, `ScanConfig`) |
-| **OpenAPI Ingestion** | Done | `src/autodit/ingestion/parser.py` parses & validates OpenAPI 3.x |
-| **Scanner Engine** | Done | `src/autodit/scanner/engine.py`, `base_check.py`, `http_client.py` (timeout, localhost guard, redaction) |
-| **Checks (MVP)** | Done | `AUTH-001` (unauth + multi-role BFLA/BOLA), `DATA-001` (expanded patterns, Luhn, entropy, schema diffing, dynamic path params), `RATE-001` (headers, benign skip, read-only guardrail) |
-| **Reporting** | Done | `src/autodit/reporting/prioritizer.py` & `renderers.py` (deterministic JSON + Markdown with severity summaries) |
-| **CLI** | Done | `src/autodit/cli.py` wired to `parse_openapi_spec` -> `run_scan` -> `prioritize_findings` -> `render_json`/`render_markdown`, with `--fail-on`, `--allow-remote`, `--allow-state-changing`, `--rate-burst`, role flags, and `--include-timestamp` |
-| **Test Suite** | Passing (78 tests) | `78 passed` via `.venv/bin/python -m pytest` (unit + live `vuln_api` integration & determinism tests) |
-| **Linter / Typecheck** | Clean | `ruff check .` passes; `ruff format --check .` passes; `mypy src` passes (`0` errors across 19 source files) |
+| **OpenAPI / GraphQL Ingestion** | Done | `src/autodit/ingestion/parser.py` parses & validates OpenAPI 3.x; `src/autodit/ingestion/graphql.py` provides GraphQL foundation-only scaffolding |
+| **Scanner Engine** | Done | `src/autodit/scanner/engine.py`, `base_check.py`, `http_client.py` (timeout, localhost/scheme/redirect guard, redaction) |
+| **Checks** | Done | `AUTH-001`, `DATA-001`, `RATE-001`, `CORS-001`, `HEADERS-001`, `INPUT-001` |
+| **Reporting** | Done | `src/autodit/reporting/prioritizer.py` & `renderers.py` (deterministic JSON, Markdown, and SARIF) |
+| **CLI** | Done | `src/autodit/cli.py` wired to `parse_openapi_spec` -> `run_scan` -> `prioritize_findings` -> `render_json`/`render_markdown`/`render_sarif`, with `--fail-on`, `--allow-remote`, `--allow-state-changing`, `--rate-burst`, role flags, and `--include-timestamp` |
+| **Test Suite** | Passing (119 tests) | `119 passed` via `.venv/bin/pytest` (unit + live `vuln_api` integration, multi-role, SARIF, GraphQL, and determinism tests) |
+| **Linter / Typecheck** | Clean | `ruff check .` passes; `ruff format --check .` passes (52 files); `mypy src` passes (`0` errors across 23 source files) |
 
 ---
 
@@ -129,19 +129,22 @@
 
 ---
 
-## Future Scope (Post-MVP — Do Not Start Without Explicit Request)
+## Future Scope (Post-MVP)
 
 ### `[FUT-1]` GraphQL foundation-only scaffolding
-- **Files**: `src/autodit/ingestion/graphql.py` (interface/stub only)
-- **Notes**: Per `AGENTS.md`, scaffolding and typed interfaces are fine; full GraphQL checks are out of scope.
+- **Status**: `[x]` Done
+- **Files**: `src/autodit/ingestion/graphql.py`, `tests/test_graphql.py`
+- **Notes**: Per `AGENTS.md`, provides `GraphQLOperation`, `GraphQLParser`, and `GraphQLSchemaStub` foundation interfaces; full GraphQL checks remain out of scope.
 
 ### `[FUT-2]` Additional deterministic checks
-- **Candidates**: `CORS-001` (permissive CORS), `HEADERS-001` (missing security headers), `INPUT-001` (unvalidated/dangerous OpenAPI parameter definitions).
-- **Notes**: Each new check must be self-contained under `src/autodit/scanner/checks/`, registered via `@CheckRegistry.register`, and include positive + negative tests, evidence, and remediation.
+- **Status**: `[x]` Done
+- **Files**: `src/autodit/scanner/checks/cors.py` (`CORS-001`), `src/autodit/scanner/checks/headers.py` (`HEADERS-001`), `src/autodit/scanner/checks/input.py` (`INPUT-001`), `tests/test_cors.py`, `tests/test_headers.py`, `tests/test_input.py`
+- **Notes**: Registered via `@CheckRegistry.register`, integrated into `compute_compound_severity()`, with positive and negative tests, evidence, and remediation.
 
 ### `[FUT-3]` SARIF output formatter
-- **Files**: `src/autodit/reporting/renderers.py`
-- **Notes**: Add `--format sarif` for GitHub Code Scanning / CI integration.
+- **Status**: `[x]` Done
+- **Files**: `src/autodit/reporting/renderers.py` (`render_sarif`), `src/autodit/cli.py` (`--format sarif`), `tests/test_renderers.py`, `tests/test_cli.py`
+- **Notes**: Emits SARIF 2.1.0 output for GitHub Code Scanning / CI integration.
 
 ---
 

@@ -22,6 +22,18 @@ Use this file to coordinate work across multiple AI agents or sessions without s
 
 ## Handoff Notes
 
+### 2026-12-04 — Merged `review-hardening-checks-sarif` into `master` (`FUT-1`–`FUT-3` Done)
+- **Completed**:
+  - Merged `review-hardening-checks-sarif` into `master` (`f07aeb3`) while preserving `CLAUDE.md`, `HANDOFF.md`, and `tasks.md` and resolving additive conflicts in `.gitignore`, `tests/test_fingerprints.py`, `tests/test_prioritizer.py`, and `tests/test_roles.py`.
+  - Marked `FUT-1` (GraphQL foundation scaffolding in `src/autodit/ingestion/graphql.py`), `FUT-2` (`CORS-001`, `HEADERS-001`, `INPUT-001`), and `FUT-3` (`render_sarif` / `--format sarif`) as `[x] Done` in `tasks.md`.
+  - Preserved `master` fixes: base severities (`RATE-001` = `LOW`, `DATA-001` = `MEDIUM`), `redact_secrets()` `pattern.groups >= 2` closing-quote preservation, and plain-text response handling in `DATA-001`.
+- **Checks observed**:
+  - `.venv/bin/pytest -q`: **119 passed** in 5.45s.
+  - `.venv/bin/ruff check .`: **All checks passed**.
+  - `.venv/bin/ruff format --check .`: **52 files already formatted**.
+  - `.venv/bin/mypy src`: **Success: no issues found in 23 source files**.
+- **Recommended next tasks**: All P0, P1, P2, and FUT-1–FUT-3 items are complete. Push `master` to `origin` when ready.
+
 ### 2026-12-03 — Completed `P2-2` (Report Summary Polish & Determinism)
 - **Completed**:
   - Added `summarize_findings()` in `src/autodit/reporting/renderers.py` and included deterministic `CRITICAL`/`HIGH`/`MEDIUM`/`LOW` severity counts in both `render_json()` (`summary.total`, `summary.by_severity`) and `render_markdown()` (`Severity Breakdown`).
