@@ -191,3 +191,52 @@ def test_data_check_handles_plain_text_response_even_with_json_content_type() ->
         findings = DataExposureCheck().run(endpoint, config)
 
     assert findings == []
+
+
+def test_hex_entropy_schemaless_email_and_oneof_204_edge_cases() -> None:
+    # 64-char hex secret is caught; UUID and low-diversity hex are ignored
+    hex_secret = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    assert find_high_entropy_strings(f'{{"hmac": "{hex_secret}"}}') == ["high_entropy_secret"]
+    assert find_high_entropy_strings('{"uuid": "550e8400-e29b-41d4-a716-446655440000"}') == []
+    assert find_high_entropy_strings('{"zeros": "00000000000000000000000000000000"}') == []
+
+    # Email leak is NOT suppressed when endpoint has an unspecified object schema
+    schemaless_ep = Endpoint(
+        method="GET",
+        path="/api/v1/profile",
+        response_schemas={"200": {"content": {"application/json": {"schema": {"type": "object"}}}}},
+    )
+    config = ScanConfig(target_url="http://127.0.0.1:5050")
+    resp = MagicMock()
+    resp.status_code = 200
+    resp.text = '{"username": "alice", "email": "alice@example.com"}'
+    with patch("autodit.scanner.http_client.requests.Session.request", return_value=resp):
+        findings = DataExposureCheck().run(schemaless_ep, config)
+    assert len(findings) == 1
+    assert "email" in findings[0].description
+
+    # oneOf schema properties are respected and 204 No Content passes cleanly
+    oneof_ep = Endpoint(
+        method="DELETE",
+        path="/api/v1/items/{id}",
+        response_schemas={
+            "200": {
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "oneOf": [
+                                {"type": "object", "properties": {"deleted": {"type": "boolean"}}},
+                                {"type": "object", "properties": {"id": {"type": "integer"}}},
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+    )
+    resp_204 = MagicMock()
+    resp_204.status_code = 204
+    resp_204.text = ""
+    resp_204.headers = {"content-type": "application/json"}
+    with patch("autodit.scanner.http_client.requests.Session.request", return_value=resp_204):
+        assert DataExposureCheck().run(oneof_ep, config) == []

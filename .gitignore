@@ -30,7 +30,22 @@ dist/
 .pytest_cache/
 .ruff_cache/
 .mypy_cache/
+.coverage
+htmlcov/
 
 # Test directory
 .tests/
+
+# Generated scan reports
 report.json
+report.md
+report.sarif
+*.sarif
+run*.json
+
+# Local agent / planning artifacts
+.agents/
+.gravitas/
+.planning/
+Gravitas/
+skills-lock.json

@@ -98,7 +98,10 @@ def test_rate_limit_ignores_empty_headers_and_flags_201_on_state_changing() -> N
     mock_resp = MagicMock()
     mock_resp.status_code = 201
     mock_resp.text = '{"id": 1}'
-    mock_resp.headers = {"X-RateLimit-Limit": "   "}
+    mock_resp.headers = {
+        "X-RateLimit-Limit": "   ",
+        "X-Content-Type-Options": "nosniff",
+    }
 
     with patch(
         "autodit.scanner.http_client.requests.Session.request",
@@ -108,5 +111,5 @@ def test_rate_limit_ignores_empty_headers_and_flags_201_on_state_changing() -> N
 
     assert len(findings) == 1
     assert findings[0].check_id == "RATE-001"
-    # 1 request from DATA-001 + 3 burst requests from RATE-001 (AUTH-001 skipped when auth_required=False)
-    assert mock_req.call_count == 4
+    # 1 CORS-001 + 1 DATA-001 + 1 HEADERS-001 + 3 RATE-001 burst requests
+    assert mock_req.call_count == 6

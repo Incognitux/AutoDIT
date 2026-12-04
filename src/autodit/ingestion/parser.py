@@ -42,6 +42,25 @@ def _resolve_refs(node: Any, root: dict[str, Any], seen: frozenset[str] = frozen
     return node
 
 
+def _merge_parameters(
+    path_params: list[dict[str, Any]],
+    op_params: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Merge path-level and operation-level OpenAPI parameters deterministically."""
+    merged: dict[tuple[str, str], dict[str, Any]] = {}
+    passthrough: list[dict[str, Any]] = []
+    for param in [*path_params, *op_params]:
+        if not isinstance(param, dict):
+            continue
+        name = param.get("name")
+        location = param.get("in")
+        if isinstance(name, str) and isinstance(location, str):
+            merged[(name, location)] = param
+        else:
+            passthrough.append(param)
+    return [*merged.values(), *passthrough]
+
+
 def parse_openapi_spec(spec_path: Path | str) -> list[Endpoint]:
     """Validate and parse an OpenAPI 3.x spec file into a list of Endpoint models."""
     path = Path(spec_path)
@@ -58,20 +77,31 @@ def parse_openapi_spec(spec_path: Path | str) -> list[Endpoint]:
     for path_str, path_item in sorted(paths.items()):
         if not isinstance(path_item, dict):
             continue
+        raw_path_params = path_item.get("parameters", [])
+        resolved_path_params = (
+            _resolve_refs(raw_path_params, spec) if isinstance(raw_path_params, list) else []
+        )
         for method in http_methods:
             if method in path_item:
                 op = path_item[method]
                 if not isinstance(op, dict):
                     continue
-                auth_required = "security" in op or "security" in spec
-                raw_params = op.get("parameters", [])
+                effective_security = op["security"] if "security" in op else spec.get("security")
+                auth_required = isinstance(effective_security, list) and any(
+                    bool(req) for req in effective_security
+                )
+                raw_op_params = op.get("parameters", [])
+                resolved_op_params = (
+                    _resolve_refs(raw_op_params, spec) if isinstance(raw_op_params, list) else []
+                )
+                merged_params = _merge_parameters(resolved_path_params, resolved_op_params)
                 raw_responses = op.get("responses", {})
                 endpoints.append(
                     Endpoint(
                         method=method.upper(),
                         path=path_str,
                         summary=op.get("summary", ""),
-                        parameters=_resolve_refs(raw_params, spec),
+                        parameters=merged_params,
                         auth_required=auth_required,
                         response_schemas=_resolve_refs(raw_responses, spec),
                     )

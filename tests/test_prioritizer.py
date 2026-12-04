@@ -95,3 +95,41 @@ def test_prioritize_findings_compound_upgrade_from_base_severities() -> None:
     assert by_pair[("RATE-001", "GET /")] == Severity.LOW
     assert by_pair[("DATA-001", "GET /users")] == Severity.MEDIUM
     assert by_pair[("RATE-001", "GET /users")] == Severity.MEDIUM
+
+
+def test_prioritize_findings_compound_and_standalone_severities() -> None:
+    dummy_evidence = Evidence(
+        request_method="GET",
+        request_url="http://localhost:5050/test",
+        response_status=200,
+    )
+
+    def _f(check_id: str, endpoint: str, severity: Severity) -> Finding:
+        return Finding(
+            check_id=check_id,
+            endpoint=endpoint,
+            severity=severity,
+            title=f"{check_id} title",
+            description="desc",
+            evidence=dummy_evidence,
+            remediation="fix",
+        )
+
+    findings = [
+        # Standalone RATE-001 -> LOW
+        _f("RATE-001", "POST /api/v1/login", Severity.LOW),
+        # Standalone DATA-001 -> MEDIUM
+        _f("DATA-001", "GET /api/v1/users/{id}", Severity.MEDIUM),
+        # Compound AUTH-001 + DATA-001 + RATE-001 -> CRITICAL
+        _f("AUTH-001", "GET /api/v1/admin/users", Severity.HIGH),
+        _f("DATA-001", "GET /api/v1/admin/users", Severity.MEDIUM),
+        _f("RATE-001", "GET /api/v1/admin/users", Severity.LOW),
+    ]
+
+    prioritized = prioritize_findings(findings)
+    by_pair = {(f.check_id, f.endpoint): f.severity for f in prioritized}
+    assert by_pair[("RATE-001", "POST /api/v1/login")] == Severity.LOW
+    assert by_pair[("DATA-001", "GET /api/v1/users/{id}")] == Severity.MEDIUM
+    assert by_pair[("AUTH-001", "GET /api/v1/admin/users")] == Severity.CRITICAL
+    assert by_pair[("DATA-001", "GET /api/v1/admin/users")] == Severity.CRITICAL
+    assert by_pair[("RATE-001", "GET /api/v1/admin/users")] == Severity.CRITICAL

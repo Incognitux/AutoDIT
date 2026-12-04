@@ -4,13 +4,22 @@ from typing import ClassVar
 
 import requests
 
-from autodit.models import Endpoint, Evidence, Finding, RoleContext, ScanConfig, Severity
+from autodit.models import (
+    STATE_CHANGING_METHODS,
+    Endpoint,
+    Evidence,
+    Finding,
+    RoleContext,
+    ScanConfig,
+    Severity,
+)
 from autodit.scanner.base_check import BaseCheck, CheckRegistry
 from autodit.scanner.http_client import (
     SafeHttpClient,
     redact_secrets,
     resolve_path_params,
     sanitize_headers,
+    use_http_client,
 )
 from autodit.scanner.roles import PRIVILEGE_RANK
 
@@ -25,7 +34,6 @@ _PRIVILEGED_KEYWORDS = (
     "role",
     "permission",
 )
-_STATE_CHANGING_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 
 
 def _is_success(status_code: int) -> bool:
@@ -56,55 +64,60 @@ class AuthCheck(BaseCheck):
         """Auth check applies only to endpoints marked as requiring authentication."""
         return endpoint.auth_required
 
-    def run(self, endpoint: Endpoint, config: ScanConfig) -> list[Finding]:
+    def run(
+        self,
+        endpoint: Endpoint,
+        config: ScanConfig,
+        client: SafeHttpClient | None = None,
+    ) -> list[Finding]:
         """Check unauthenticated access and multi-role authorization boundaries."""
         findings: list[Finding] = []
-        if not endpoint.auth_required:
+        if not self.is_applicable(endpoint, config):
             return findings
 
-        client = SafeHttpClient(allow_remote=config.allow_remote, timeout=config.timeout)
         resolved_path = resolve_path_params(endpoint.path, endpoint.parameters)
         url = f"{config.target_url.rstrip('/')}/{resolved_path.lstrip('/')}"
 
-        # 1. Test unauthenticated access first
-        unauth_resp = client.request(endpoint.method, url)
-        if _is_success(unauth_resp.status_code):
-            findings.append(
-                Finding(
-                    check_id=self.check_id,
-                    endpoint=f"{endpoint.method} {endpoint.path}",
-                    severity=Severity.HIGH,
-                    title="Broken Authentication Detected",
-                    description="Protected endpoint accessible without authorization credentials.",
-                    evidence=Evidence(
-                        request_method=endpoint.method,
-                        request_url=url,
-                        request_headers=sanitize_headers({}),
-                        response_status=unauth_resp.status_code,
-                        response_body_excerpt=redact_secrets(unauth_resp.text[:200]),
-                    ),
-                    remediation=self.remediation,
+        with use_http_client(config, client) as http_client:
+            # 1. Test unauthenticated access first
+            unauth_resp = http_client.request(endpoint.method, url)
+            if _is_success(unauth_resp.status_code):
+                findings.append(
+                    Finding(
+                        check_id=self.check_id,
+                        endpoint=f"{endpoint.method} {endpoint.path}",
+                        severity=Severity.HIGH,
+                        title="Broken Authentication Detected",
+                        description="Protected endpoint accessible without authorization credentials.",
+                        evidence=Evidence(
+                            request_method=endpoint.method,
+                            request_url=url,
+                            request_headers=sanitize_headers({}),
+                            response_status=unauth_resp.status_code,
+                            response_body_excerpt=redact_secrets(unauth_resp.text[:200]),
+                        ),
+                        remediation=self.remediation,
+                    )
                 )
+                return findings
+
+            # 2. Multi-role state simulation when authenticated roles are provided
+            auth_roles = sorted(
+                (
+                    r
+                    for r in config.roles
+                    if r.privilege != "anonymous" and (bool(r.token) or bool(r.headers))
+                ),
+                key=lambda r: (PRIVILEGE_RANK.get(r.privilege, 99), r.name),
             )
-            return findings
+            if not auth_roles:
+                return findings
 
-        # 2. Multi-role state simulation when authenticated roles are provided
-        auth_roles = sorted(
-            (
-                r
-                for r in config.roles
-                if r.privilege != "anonymous" and (bool(r.token) or bool(r.headers))
-            ),
-            key=lambda r: (PRIVILEGE_RANK.get(r.privilege, 99), r.name),
-        )
-        if not auth_roles:
-            return findings
-
-        results: list[tuple[RoleContext, dict[str, str], requests.Response]] = []
-        for role in auth_roles:
-            req_headers = role.get_headers()
-            resp = client.request(endpoint.method, url, headers=req_headers)
-            results.append((role, req_headers, resp))
+            results: list[tuple[RoleContext, dict[str, str], requests.Response]] = []
+            for role in auth_roles:
+                req_headers = role.get_headers()
+                resp = http_client.request(endpoint.method, url, headers=req_headers)
+                results.append((role, req_headers, resp))
 
         findings.extend(self._detect_bfla(endpoint, url, results))
         findings.extend(self._detect_bola(endpoint, url, results))
@@ -140,7 +153,7 @@ class AuthCheck(BaseCheck):
                 privileged_route and is_lower_role and (role.privilege == "low" or has_high_role)
             )
             low_write_escalation = (
-                role.privilege == "low" and endpoint.method.upper() in _STATE_CHANGING_METHODS
+                role.privilege == "low" and endpoint.method.upper() in STATE_CHANGING_METHODS
             )
             inverted_escalation = highest_denied_rank > role_rank
 

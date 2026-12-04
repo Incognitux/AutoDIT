@@ -57,7 +57,12 @@ def _build_multi_role_app() -> FastAPI:
     # Hardened BFLA: enforces admin privilege (403 for non-admin) and rate-limit headers
     @app.get("/api/v1/hardened/admin/settings")
     def hardened_admin_settings(request: Request) -> JSONResponse:
-        rl_headers = {"X-RateLimit-Limit": "100", "X-RateLimit-Remaining": "99"}
+        rl_headers = {
+            "X-RateLimit-Limit": "100",
+            "X-RateLimit-Remaining": "99",
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "no-store",
+        }
         ident = _authenticate(request)
         if not ident:
             return JSONResponse(
@@ -89,7 +94,12 @@ def _build_multi_role_app() -> FastAPI:
     # Hardened BOLA: enforces object ownership (or admin) and rate-limit headers
     @app.get("/api/v1/hardened/accounts/{account_id}")
     def get_hardened_account(account_id: int, request: Request) -> JSONResponse:
-        rl_headers = {"X-RateLimit-Limit": "100", "X-RateLimit-Remaining": "99"}
+        rl_headers = {
+            "X-RateLimit-Limit": "100",
+            "X-RateLimit-Remaining": "99",
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "no-store",
+        }
         ident = _authenticate(request)
         if not ident:
             return JSONResponse(

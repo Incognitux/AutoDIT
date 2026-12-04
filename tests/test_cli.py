@@ -287,3 +287,23 @@ def test_cli_scan_include_timestamp_flag(tmp_path: Path) -> None:
     assert result.exit_code == 0
     payload = json.loads(result.output)
     assert "generated_at" in payload["summary"]
+
+
+def test_cli_scan_sarif_stdout(tmp_path: Path) -> None:
+    spec = _sample_spec(tmp_path)
+    runner = CliRunner()
+
+    with patch(
+        "autodit.cli.execute_scan",
+        return_value=ScanResult(findings=[_sample_finding(Severity.HIGH)]),
+    ):
+        result = runner.invoke(
+            cli,
+            ["scan", str(spec), "--target", "http://127.0.0.1:5050", "--format", "sarif"],
+        )
+
+    assert result.exit_code == 0
+    sarif = json.loads(result.output)
+    assert sarif["version"] == "2.1.0"
+    assert sarif["runs"][0]["results"][0]["ruleId"] == "AUTH-001"
+    assert sarif["runs"][0]["results"][0]["level"] == "error"

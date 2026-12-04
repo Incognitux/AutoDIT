@@ -82,6 +82,8 @@ _HARDENED_LOGIN_HITS: list[float] = []
 HARDENED_RATE_LIMIT_HEADERS = {
     "X-RateLimit-Limit": "100",
     "X-RateLimit-Remaining": "99",
+    "X-Content-Type-Options": "nosniff",
+    "Cache-Control": "no-store",
 }
 
 
@@ -147,6 +149,14 @@ def hardened_login(credentials: LoginRequest | None = None) -> dict[str, str] | 
     _HARDENED_LOGIN_HITS.append(now)
 
     if credentials and credentials.username == "admin" and credentials.password == "pass123":
-        return {"token": "mock-jwt-token"}
+        return JSONResponse(
+            status_code=200,
+            content={"token": "mock-jwt-token"},
+            headers=HARDENED_RATE_LIMIT_HEADERS,
+        )
 
-    return JSONResponse(status_code=401, content={"error": "Invalid credentials"})
+    return JSONResponse(
+        status_code=401,
+        content={"error": "Invalid credentials"},
+        headers=HARDENED_RATE_LIMIT_HEADERS,
+    )

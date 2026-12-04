@@ -2,10 +2,15 @@
 
 import ipaddress
 import re
-from typing import Any
+from collections.abc import Iterator
+from contextlib import contextmanager
+from typing import Any, Self
 from urllib.parse import urljoin, urlparse
 
 import requests
+
+from autodit.models import ScanConfig
+from autodit.scanner.fingerprints import CARD_CANDIDATE_PATTERN, PATTERNS, is_valid_luhn
 
 DEFAULT_TIMEOUT = 5.0
 MAX_REDIRECTS = 5
@@ -27,18 +32,20 @@ REDACT_HEADER_KEYS = {
 }
 _SENSITIVE_HEADER_SUBSTRINGS = ("token", "secret", "auth", "cookie", "api-key", "apikey")
 REDACT_PATTERNS = [
-    re.compile(r"(Bearer\s+)[A-Za-z0-9\-._~+/]+=*", re.IGNORECASE),
     re.compile(
-        r'("(?:password|password_hash|token|access_token|refresh_token|secret|api_key|private_key)"\s*:\s*")[^"]+(")',
+        r"((?:Bearer|Basic|Token|ApiKey|Api-Key)\s+)[A-Za-z0-9\-._~+/]+=*",
         re.IGNORECASE,
     ),
-    re.compile(r"\beyJ[A-Za-z0-9-_]+\.eyJ[A-Za-z0-9-_]+\.[A-Za-z0-9-_]+\b"),
     re.compile(
-        r"\b(?:sk_live_[A-Za-z0-9]{16,}|sk_test_[A-Za-z0-9]{16,}|"
-        r"pk_live_[A-Za-z0-9]{16,}|AKIA[0-9A-Z]{16}|"
-        r"ghp_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|"
-        r"AIza[0-9A-Za-z_-]{35})\b"
+        r'("(?:password|password_hash|token|access_token|refresh_token|secret|secret_key|'
+        r'api_key|private_key|client_secret|auth_token|session_id|csrf_token|access_key)"\s*:\s*")[^"]+(")',
+        re.IGNORECASE,
     ),
+    PATTERNS["jwt_token"],
+    PATTERNS["api_key"],
+    PATTERNS["password_hash"],
+    PATTERNS["ssn"],
+    PATTERNS["internal_db_id"],
 ]
 
 
@@ -56,7 +63,7 @@ def is_local_or_private_target(url: str) -> bool:
     parsed = urlparse(url)
     if parsed.scheme.lower() not in ALLOWED_SCHEMES:
         return False
-    hostname = parsed.hostname or ""
+    hostname = (parsed.hostname or "").lower()
     if not hostname:
         return False
 
@@ -65,13 +72,20 @@ def is_local_or_private_target(url: str) -> bool:
 
     try:
         ip = ipaddress.ip_address(hostname)
-        return ip.is_loopback or ip.is_private
     except ValueError:
         return False
 
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+        ip = ip.ipv4_mapped
+
+    # Reject link-local (e.g. 169.254.169.254 cloud metadata), multicast, and unspecified (0.0.0.0)
+    if ip.is_link_local or ip.is_multicast or ip.is_unspecified:
+        return False
+    return ip.is_loopback or ip.is_private
+
 
 def redact_secrets(text: str) -> str:
-    """Redact sensitive credentials and tokens from text excerpts."""
+    """Redact sensitive credentials, tokens, hashes, and PII from text excerpts."""
     redacted = text
     for pattern in REDACT_PATTERNS:
         if pattern.groups >= 2:
@@ -80,7 +94,13 @@ def redact_secrets(text: str) -> str:
             redacted = pattern.sub(r"\1[REDACTED]", redacted)
         else:
             redacted = pattern.sub("[REDACTED]", redacted)
-    return redacted
+
+    def _redact_card(match: re.Match[str]) -> str:
+        candidate = match.group(0)
+        digits = "".join(ch for ch in candidate if ch.isdigit())
+        return "[REDACTED]" if is_valid_luhn(digits) else candidate
+
+    return CARD_CANDIDATE_PATTERN.sub(_redact_card, redacted)
 
 
 def sanitize_headers(headers: dict[str, str]) -> dict[str, str]:
@@ -132,6 +152,18 @@ class SafeHttpClient:
         self.allow_remote = allow_remote
         self.timeout = timeout
         self.session = requests.Session()
+        # Prevent ambient HTTP_PROXY/.netrc from redirecting local scans or leaking credentials
+        self.session.trust_env = False
+
+    def close(self) -> None:
+        """Close the underlying HTTP session."""
+        self.session.close()
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self.close()
 
     def _check_target_allowed(self, url: str) -> None:
         validate_target_url(url)
@@ -150,6 +182,8 @@ class SafeHttpClient:
         self._check_target_allowed(url)
         kwargs.setdefault("timeout", self.timeout)
 
+        # Keep each top-level request stateless across role simulations while reusing TCP pools
+        self.session.cookies.clear()
         follow_redirects = bool(kwargs.pop("allow_redirects", True))
         current_method = method.upper()
         current_url = url
@@ -195,3 +229,15 @@ class SafeHttpClient:
         raise requests.TooManyRedirects(
             f"Exceeded maximum redirects ({MAX_REDIRECTS}) for '{url}'."
         )
+
+
+@contextmanager
+def use_http_client(
+    config: ScanConfig, client: SafeHttpClient | None = None
+) -> Iterator[SafeHttpClient]:
+    """Yield a shared SafeHttpClient or manage a scoped one for a single check."""
+    if client is not None:
+        yield client
+        return
+    with SafeHttpClient(allow_remote=config.allow_remote, timeout=config.timeout) as local_client:
+        yield local_client

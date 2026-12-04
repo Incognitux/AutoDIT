@@ -22,7 +22,8 @@ PATTERNS: dict[str, re.Pattern[str]] = {
     ),
 }
 
-_CARD_CANDIDATE_PATTERN = re.compile(r"\b(?:\d[ -]*?){13,19}\b")
+CARD_CANDIDATE_PATTERN = re.compile(r"\b(?:\d[ -]*?){13,19}\b")
+_CARD_CANDIDATE_PATTERN = CARD_CANDIDATE_PATTERN
 _SENSITIVE_KEYS = {
     "password_hash",
     "password",
@@ -69,6 +70,9 @@ def shannon_entropy(value: str) -> float:
     return -sum((count / length) * math.log2(count / length) for count in counts.values())
 
 
+_HEX_CHARS = frozenset("0123456789abcdefABCDEF")
+
+
 def find_high_entropy_strings(
     data: str,
     min_length: int = 20,
@@ -81,13 +85,23 @@ def find_high_entropy_strings(
         # Ignore bcrypt hashes or JWT fragments handled by explicit regexes
         if candidate.startswith(("eyJ", "$2")):
             continue
-        # Require mixed character classes to avoid flagging plain words/hex IDs with low diversity
+
         has_upper = any(c.isupper() for c in candidate)
         has_lower = any(c.islower() for c in candidate)
         has_digit = any(c.isdigit() for c in candidate)
-        if not (has_digit and has_upper and has_lower):
-            continue
-        if shannon_entropy(candidate) >= threshold:
+
+        if has_digit and has_upper and has_lower and shannon_entropy(candidate) >= threshold:
+            return ["high_entropy_secret"]
+
+        # Detect long hex secrets (32+ chars) whose max theoretical entropy is 4.0 bits/char
+        if (
+            len(candidate) >= 32
+            and all(c in _HEX_CHARS for c in candidate)
+            and has_digit
+            and (has_upper or has_lower)
+            and len(set(candidate.lower())) >= 12
+            and shannon_entropy(candidate) >= 3.6
+        ):
             return ["high_entropy_secret"]
     return []
 

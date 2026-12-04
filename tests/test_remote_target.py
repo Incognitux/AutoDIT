@@ -39,7 +39,11 @@ def _build_remote_test_app() -> FastAPI:
                 "token_header_seen": "X-Auth-Token" in request.headers,
                 "custom_seen": request.headers.get("X-Custom"),
             },
-            headers={"X-RateLimit-Limit": "100", "X-RateLimit-Remaining": "99"},
+            headers={
+                "X-RateLimit-Limit": "100",
+                "X-RateLimit-Remaining": "99",
+                "X-Content-Type-Options": "nosniff",
+            },
         )
 
     @app.get("/api/v1/redirect-external")
@@ -93,10 +97,21 @@ def controlled_server_port() -> Iterator[int]:
 def test_url_scheme_and_local_target_validation() -> None:
     assert is_local_or_private_target("http://127.0.0.1:5050")
     assert is_local_or_private_target("http://localhost:5050")
+    assert is_local_or_private_target("http://[::1]:5050")
+    assert is_local_or_private_target("http://[::ffff:127.0.0.1]:5050")
     assert is_local_or_private_target("http://10.0.0.5:8080")
+    assert is_local_or_private_target("http://api.local:8080")
+    assert not is_local_or_private_target("http://169.254.169.254/latest/meta-data/")
+    assert not is_local_or_private_target("http://[fe80::1]:8080")
+    assert not is_local_or_private_target("http://[::ffff:169.254.169.254]/")
+    assert not is_local_or_private_target("http://0.0.0.0:5050")
+    assert not is_local_or_private_target("http://[::]:5050")
     assert not is_local_or_private_target("ftp://localhost:5050")
     assert not is_local_or_private_target("http://remote-audit.example:5050")
     assert not is_local_or_private_target("http://93.184.216.34:5050")
+
+    with SafeHttpClient() as client:
+        assert client.session.trust_env is False
 
     validate_target_url("https://remote-audit.example:8443")
     with pytest.raises(ValueError, match="Invalid target URL"):

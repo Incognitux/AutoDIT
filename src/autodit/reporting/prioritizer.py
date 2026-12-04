@@ -26,14 +26,15 @@ def compute_compound_severity(check_ids: set[str]) -> Severity:
     has_auth = "AUTH-001" in check_ids
     has_data = "DATA-001" in check_ids
     has_rate = "RATE-001" in check_ids
+    has_medium_signal = "CORS-001" in check_ids or "INPUT-001" in check_ids
 
     if has_auth and has_data and has_rate:
         return Severity.CRITICAL
     if has_auth:
         return Severity.HIGH
-    if has_data:
+    if has_data or has_medium_signal:
         return Severity.MEDIUM
-    if has_rate:
+    if has_rate or "HEADERS-001" in check_ids:
         return Severity.LOW
 
     return Severity.LOW

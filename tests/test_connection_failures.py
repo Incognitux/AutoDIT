@@ -78,7 +78,12 @@ def flaky_api_url() -> Iterator[str]:
         return JSONResponse(
             status_code=200,
             content={"ok": True},
-            headers={"X-RateLimit-Limit": "100", "X-RateLimit-Remaining": "99"},
+            headers={
+                "X-RateLimit-Limit": "100",
+                "X-RateLimit-Remaining": "99",
+                "X-Content-Type-Options": "nosniff",
+                "Cache-Control": "no-store",
+            },
         )
 
     @app.get("/api/v1/vuln-admin")
@@ -86,7 +91,12 @@ def flaky_api_url() -> Iterator[str]:
         return JSONResponse(
             status_code=200,
             content={"admin": True},
-            headers={"X-RateLimit-Limit": "100", "X-RateLimit-Remaining": "99"},
+            headers={
+                "X-RateLimit-Limit": "100",
+                "X-RateLimit-Remaining": "99",
+                "X-Content-Type-Options": "nosniff",
+                "Cache-Control": "no-store",
+            },
         )
 
     @app.get("/api/v1/timeout")
@@ -100,7 +110,12 @@ def flaky_api_url() -> Iterator[str]:
             content="{broken-json",
             status_code=200,
             media_type="application/json",
-            headers={"X-RateLimit-Limit": "100", "X-RateLimit-Remaining": "99"},
+            headers={
+                "X-RateLimit-Limit": "100",
+                "X-RateLimit-Remaining": "99",
+                "X-Content-Type-Options": "nosniff",
+                "Cache-Control": "no-store",
+            },
         )
 
     port = _unused_port()
@@ -255,3 +270,33 @@ def test_incomplete_scan_retains_findings_from_successful_checks(
     assert "Total Findings: 1" in md_result.stdout
     assert "AUTH-001" in md_result.stdout
     assert "## Scan Errors" in md_result.stdout
+
+
+def test_execute_scan_isolates_unexpected_schema_type_error() -> None:
+    from unittest.mock import MagicMock, patch
+
+    malformed_ep = Endpoint(
+        method="GET",
+        path="/api/v1/broken",
+        response_schemas={"200": {"content": {"application/json": {"schema": "bad"}}}},
+    )
+    ok_resp = MagicMock()
+    ok_resp.status_code = 200
+    ok_resp.text = '{"ok": true}'
+    ok_resp.headers = {"X-RateLimit-Limit": "10"}
+
+    with (
+        patch("autodit.scanner.http_client.requests.Session.request", return_value=ok_resp),
+        patch(
+            "autodit.scanner.checks.data.extract_declared_properties",
+            side_effect=TypeError("unexpected schema node"),
+        ),
+    ):
+        result = execute_scan([malformed_ep], ScanConfig(target_url="http://127.0.0.1:5050"))
+
+    assert result.status == "incomplete"
+    assert result.checks_succeeded >= 1
+    assert any(
+        err.check_id == "DATA-001" and "unexpected schema node" in err.message
+        for err in result.errors
+    )
