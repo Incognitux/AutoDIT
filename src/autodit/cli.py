@@ -1,11 +1,15 @@
 """Click CLI commands and options for AutoDIT."""
 
+import threading
+import webbrowser
 from pathlib import Path
 
 import click
 
 from autodit.ingestion.parser import parse_openapi_spec
 from autodit.models import RoleContext, ScanConfig, Severity
+from autodit.reporting.html_renderer import render_html
+from autodit.reporting.pdf_renderer import render_pdf
 from autodit.reporting.prioritizer import SEVERITY_ORDER, prioritize_findings
 from autodit.reporting.renderers import (
     render_json,
@@ -60,7 +64,7 @@ def cli() -> None:
 @click.option(
     "--format",
     "report_format",
-    type=click.Choice(["markdown", "json", "sarif"], case_sensitive=False),
+    type=click.Choice(["markdown", "json", "sarif", "html", "pdf"], case_sensitive=False),
     default="markdown",
     show_default=True,
     help="Report output format.",
@@ -164,7 +168,30 @@ def scan(
     findings = prioritize_findings(scan_result.findings)
 
     fmt = report_format.lower()
-    if fmt == "json":
+    if fmt == "pdf" and output is None:
+        raise click.ClickException("PDF format requires --output <file.pdf>.")
+
+    rendered_bytes: bytes | None = None
+    rendered = ""
+    if fmt == "pdf":
+        rendered_bytes = render_pdf(
+            findings,
+            errors=scan_result.errors,
+            scan_status=scan_result.status,
+            include_timestamp=include_timestamp,
+            target_url=target,
+            spec_path=spec,
+        )
+    elif fmt == "html":
+        rendered = render_html(
+            findings,
+            errors=scan_result.errors,
+            scan_status=scan_result.status,
+            include_timestamp=include_timestamp,
+            target_url=target,
+            spec_path=spec,
+        )
+    elif fmt == "json":
         rendered = render_json(
             findings,
             errors=scan_result.errors,
@@ -193,7 +220,10 @@ def scan(
             f"{sev}={counts[sev]}" for sev in ("CRITICAL", "HIGH", "MEDIUM", "LOW")
         )
         output.parent.mkdir(parents=True, exist_ok=True)
-        output.write_text(rendered + "\n", encoding="utf-8")
+        if rendered_bytes is not None:
+            output.write_bytes(rendered_bytes)
+        else:
+            output.write_text(rendered + "\n", encoding="utf-8")
         click.echo(
             f"Report written to {output} ({len(findings)} finding(s): {summary_str}, status={scan_result.status})"
         )
@@ -211,6 +241,45 @@ def scan(
         threshold = SEVERITY_ORDER[Severity(fail_on.upper())]
         if any(SEVERITY_ORDER[f.severity] <= threshold for f in findings):
             raise SystemExit(1)
+
+
+@cli.command()
+@click.option(
+    "--host",
+    default="127.0.0.1",
+    show_default=True,
+    help="Local host interface to bind (127.0.0.1 or localhost).",
+)
+@click.option(
+    "--port",
+    type=click.IntRange(1, 65535),
+    default=8080,
+    show_default=True,
+    help="Local TCP port for the AutoDIT web console.",
+)
+@click.option(
+    "--no-browser",
+    is_flag=True,
+    default=False,
+    help="Do not automatically open the browser when starting the UI.",
+)
+def ui(host: str, port: int, no_browser: bool) -> None:
+    """Launch the local AutoDIT web console and downloadable report viewer."""
+    try:
+        from autodit.ui.server import serve_ui
+    except ImportError as exc:
+        raise click.ClickException(
+            'AutoDIT UI dependencies missing. Install them with: pip install -e ".[ui]"'
+        ) from exc
+
+    url = f"http://{host}:{port}"
+    click.echo(f"Starting AutoDIT Console at {url} (Ctrl+C to stop)")
+    if not no_browser:
+        threading.Timer(0.6, lambda: webbrowser.open(url)).start()
+    try:
+        serve_ui(host=host, port=port)
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
 
 
 def main() -> None:

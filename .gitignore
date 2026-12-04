@@ -37,8 +37,18 @@ htmlcov/
 report.json
 report.md
 report.sarif
+report.html
+report.pdf
+autodit-report.*
 *.sarif
 run*.json
+
+# Local Node / Playwright / UI snapshot tooling
+node_modules/
+package.json
+package-lock.json
+unslop/
+unslop-story/
 
 # Local agent / planning / handoff artifacts
 .agents/

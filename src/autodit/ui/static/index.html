@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AutoDIT — Security Audit Console</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <svg class="brand-mark" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 3l7 3v5c0 4.8-3 8.8-7 10-4-1.2-7-5.2-7-10V6l7-3z"/>
+        <path d="M9.5 12l1.8 1.8 3.4-3.6"/>
+      </svg>
+      <span class="brand-name">AutoDIT</span>
+      <span id="app-version" class="mono muted version-tag">v0.1.0</span>
+    </div>
+
+    <div class="guard-rail" aria-label="Active safety guards">
+      <span id="guard-host" class="guard-item"><span class="guard-dot" aria-hidden="true"></span><span class="guard-text">Localhost only</span></span>
+      <span class="guard-sep" aria-hidden="true"></span>
+      <span id="guard-mode" class="guard-item"><span class="guard-dot" aria-hidden="true"></span><span class="guard-text">Read-only</span></span>
+      <span class="guard-sep" aria-hidden="true"></span>
+      <span id="guard-burst" class="guard-item mono">Burst &le; 50</span>
+    </div>
+
+    <div class="export-bar">
+      <span class="muted label-inline">
+        <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+          <polyline points="7 10 12 15 17 10"/>
+          <line x1="12" y1="15" x2="12" y2="3"/>
+        </svg>
+        Export
+      </span>
+      <div class="export-group" role="group" aria-label="Export report formats">
+        <button type="button" class="btn btn-sm" data-export="pdf" disabled>PDF</button>
+        <button type="button" class="btn btn-sm" data-export="markdown" disabled>MD</button>
+        <button type="button" class="btn btn-sm" data-export="json" disabled>JSON</button>
+        <button type="button" class="btn btn-sm" data-export="sarif" disabled>SARIF</button>
+        <button type="button" class="btn btn-sm" data-export="html" disabled>HTML</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="sidebar-scroll">
+        <section class="side-section">
+          <div class="section-head">
+            <h2>Target &amp; specification</h2>
+            <button type="button" id="btn-demo" class="btn btn-xs">Load vuln_api</button>
+          </div>
+          <label class="field">
+            <span>Target base URL</span>
+            <input id="target-url" type="url" value="http://127.0.0.1:5050" spellcheck="false">
+          </label>
+          <div class="row-actions">
+            <label class="btn btn-sm file-btn">
+              <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="17 8 12 3 7 8"/>
+                <line x1="12" y1="3" x2="12" y2="15"/>
+              </svg>
+              Upload spec
+              <input id="spec-file" type="file" accept=".yaml,.yml,.json" hidden>
+            </label>
+            <button type="button" id="btn-inspect" class="btn btn-sm">Inspect</button>
+            <span id="spec-filename" class="mono muted truncate" title="openapi.yaml">openapi.yaml</span>
+          </div>
+          <label class="field">
+            <span>OpenAPI 3.x spec (YAML or JSON)</span>
+            <textarea id="spec-content" rows="7" spellcheck="false" placeholder="Paste OpenAPI YAML or JSON"></textarea>
+          </label>
+        </section>
+
+        <section class="side-section">
+          <div class="section-head">
+            <h2>Execution controls</h2>
+          </div>
+          <div class="grid-2">
+            <label class="field">
+              <span>Rate burst (1–50)</span>
+              <input id="rate-burst" type="number" min="1" max="50" value="50">
+            </label>
+            <label class="field">
+              <span>Timeout (s)</span>
+              <input id="req-timeout" type="number" min="0.2" max="30" step="0.5" value="5.0">
+            </label>
+          </div>
+          <div class="toggle-group">
+            <label class="check-row">
+              <input id="allow-state" type="checkbox">
+              <span>Allow state-changing (POST/PUT/PATCH/DELETE)</span>
+            </label>
+            <label class="check-row">
+              <input id="allow-remote" type="checkbox">
+              <span>Allow remote (non-localhost) target</span>
+            </label>
+            <label class="check-row">
+              <input id="include-ts" type="checkbox">
+              <span>Include UTC timestamp in report</span>
+            </label>
+          </div>
+        </section>
+
+        <section class="side-section">
+          <div class="section-head">
+            <h2>Checks</h2>
+            <div class="inline-links">
+              <button type="button" id="checks-all" class="link-btn">All</button>
+              <button type="button" id="checks-none" class="link-btn">None</button>
+            </div>
+          </div>
+          <div id="checks-list" class="checks-list"></div>
+        </section>
+
+        <section class="side-section">
+          <div class="section-head">
+            <h2>Multi-role tokens</h2>
+            <button type="button" id="btn-add-role" class="btn btn-xs">
+              <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="12" y1="5" x2="12" y2="19"/>
+                <line x1="5" y1="12" x2="19" y2="12"/>
+              </svg>
+              Role
+            </button>
+          </div>
+          <div id="roles-list" class="roles-list"></div>
+        </section>
+      </div>
+
+      <div class="run-footer">
+        <button type="button" id="btn-run" class="btn btn-primary">
+          <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="6 4 20 12 6 20 6 4"/>
+          </svg>
+          <span id="btn-run-label">Run security audit</span>
+        </button>
+      </div>
+    </aside>
+
+    <main class="workspace">
+      <div id="alert-box" class="alert hidden" role="alert"></div>
+
+      <section class="summary-grid" aria-label="Audit summary">
+        <div class="kpi-row">
+          <div class="kpi">
+            <span class="kpi-label">Status</span>
+            <span id="kpi-status" class="kpi-val kpi-val-text mono">Idle</span>
+          </div>
+          <div class="kpi">
+            <span class="kpi-label">Endpoints</span>
+            <span id="kpi-endpoints" class="kpi-val mono">0</span>
+          </div>
+          <div class="kpi">
+            <span class="kpi-label">Findings</span>
+            <span id="kpi-total" class="kpi-val mono">0</span>
+          </div>
+          <div class="kpi">
+            <span class="kpi-label">Latency</span>
+            <span id="kpi-latency" class="kpi-val kpi-val-text mono">—</span>
+          </div>
+        </div>
+
+        <div class="posture-card">
+          <div class="posture-counts">
+            <div class="posture-item">
+              <div class="posture-item-head">
+                <span class="posture-dot sev-bg-CRITICAL" aria-hidden="true"></span>
+                <span class="posture-label">Critical</span>
+              </div>
+              <span id="kpi-crit" class="posture-val mono sev-CRITICAL">0</span>
+            </div>
+            <div class="posture-item">
+              <div class="posture-item-head">
+                <span class="posture-dot sev-bg-HIGH" aria-hidden="true"></span>
+                <span class="posture-label">High</span>
+              </div>
+              <span id="kpi-high" class="posture-val mono sev-HIGH">0</span>
+            </div>
+            <div class="posture-item">
+              <div class="posture-item-head">
+                <span class="posture-dot sev-bg-MEDIUM" aria-hidden="true"></span>
+                <span class="posture-label">Medium</span>
+              </div>
+              <span id="kpi-med" class="posture-val mono sev-MEDIUM">0</span>
+            </div>
+            <div class="posture-item">
+              <div class="posture-item-head">
+                <span class="posture-dot sev-bg-LOW" aria-hidden="true"></span>
+                <span class="posture-label">Low</span>
+              </div>
+              <span id="kpi-low" class="posture-val mono sev-LOW">0</span>
+            </div>
+          </div>
+          <div class="posture-bar" id="posture-bar" aria-label="Severity distribution">
+            <span class="posture-seg sev-bg-CRITICAL" id="bar-crit" style="width: 0%"></span>
+            <span class="posture-seg sev-bg-HIGH" id="bar-high" style="width: 0%"></span>
+            <span class="posture-seg sev-bg-MEDIUM" id="bar-med" style="width: 0%"></span>
+            <span class="posture-seg sev-bg-LOW" id="bar-low" style="width: 0%"></span>
+          </div>
+        </div>
+      </section>
+
+      <div class="tabs" role="tablist">
+        <button type="button" class="tab active" data-tab="findings" role="tab" aria-selected="true">Findings</button>
+        <button type="button" class="tab" data-tab="surface" role="tab" aria-selected="false">Attack surface</button>
+        <button type="button" class="tab" data-tab="preview" role="tab" aria-selected="false">Report preview</button>
+        <span id="telemetry-detail" class="mono muted tab-right"></span>
+      </div>
+
+      <section id="tab-findings" class="tab-pane active">
+        <div class="filter-bar">
+          <div class="sev-filters" id="sev-filters">
+            <button type="button" class="chip active" data-sev="ALL">All</button>
+            <button type="button" class="chip" data-sev="CRITICAL">Critical</button>
+            <button type="button" class="chip" data-sev="HIGH">High</button>
+            <button type="button" class="chip" data-sev="MEDIUM">Medium</button>
+            <button type="button" class="chip" data-sev="LOW">Low</button>
+          </div>
+          <select id="filter-check" aria-label="Filter by check ID">
+            <option value="ALL">All checks</option>
+          </select>
+          <div class="search-wrap">
+            <svg class="icon search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"/>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+            </svg>
+            <input id="filter-search" type="search" placeholder="Filter endpoint or title">
+          </div>
+        </div>
+
+        <div class="split-view">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr><th>Severity</th><th>Check</th><th>Endpoint</th><th>Title</th></tr>
+              </thead>
+              <tbody id="findings-body"></tbody>
+            </table>
+          </div>
+          <div id="finding-detail" class="detail-pane">
+            <div class="empty-note">Select a finding to inspect redacted HTTP evidence and remediation</div>
+          </div>
+        </div>
+      </section>
+
+      <section id="tab-surface" class="tab-pane">
+        <div class="filter-bar">
+          <span class="muted">Select endpoints to include in the next audit run</span>
+          <div class="inline-links">
+            <button type="button" id="ep-all" class="link-btn">Select all</button>
+            <button type="button" id="ep-none" class="link-btn">Clear</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr><th>Include</th><th>Method</th><th>Path</th><th>Auth</th><th>Params</th><th>Summary</th></tr>
+            </thead>
+            <tbody id="surface-body"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="tab-preview" class="tab-pane">
+        <div class="filter-bar">
+          <div class="sev-filters" id="preview-formats">
+            <button type="button" class="chip active" data-prev="markdown">Markdown</button>
+            <button type="button" class="chip" data-prev="json">JSON</button>
+            <button type="button" class="chip" data-prev="sarif">SARIF</button>
+          </div>
+          <button type="button" id="btn-copy-preview" class="btn btn-sm">
+            <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
+              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+            </svg>
+            <span id="copy-preview-label">Copy</span>
+          </button>
+        </div>
+        <pre id="preview-code" class="code-view">Run an audit to preview generated reports</pre>
+      </section>
+    </main>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

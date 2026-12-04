@@ -3,6 +3,8 @@
 import json
 
 from autodit.models import Evidence, Finding, ScanError, Severity
+from autodit.reporting.html_renderer import render_html
+from autodit.reporting.pdf_renderer import render_pdf
 from autodit.reporting.renderers import (
     render_json,
     render_markdown,
@@ -124,3 +126,49 @@ def test_render_sarif_schema_levels_determinism_and_errors() -> None:
     assert inv["executionSuccessful"] is False
     assert "endTimeUtc" in inv
     assert inv["toolExecutionNotifications"][0]["level"] == "error"
+
+
+def test_render_html_escaping_determinism_and_errors() -> None:
+    xss_finding = Finding(
+        check_id="DATA-001",
+        endpoint="GET /api/v1/<script>alert(1)</script>",
+        severity=Severity.HIGH,
+        title="XSS <img src=x onerror=alert(1)>",
+        description="Payload <script>bad()</script> reflected.",
+        evidence=Evidence(
+            request_method="GET",
+            request_url="http://127.0.0.1:5050/api/v1/test",
+            response_status=200,
+            response_body_excerpt='{"note": "<script>alert(1)</script>"}',
+        ),
+        remediation="Escape output.",
+    )
+    html_one = render_html([xss_finding], target_url="http://127.0.0.1:5050", spec_path="api.yaml")
+    html_two = render_html([xss_finding], target_url="http://127.0.0.1:5050", spec_path="api.yaml")
+    assert html_one == html_two
+    assert "<script>alert(1)</script>" not in html_one
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in html_one
+    assert "AutoDIT Security Audit Report" in html_one
+
+    err = ScanError(endpoint="GET /x", check_id="AUTH-001", message="<b>fail</b>")
+    err_html = render_html([], errors=[err], scan_status="failed", include_timestamp=True)
+    assert "&lt;b&gt;fail&lt;/b&gt;" in err_html
+    assert "Generated:" in err_html
+
+
+def test_render_pdf_valid_multipage_and_deterministic() -> None:
+    findings = [_make_finding(Severity.HIGH, check_id=f"CHK-{i:03d}") for i in range(10)]
+    pdf_one = render_pdf(findings, target_url="http://127.0.0.1:5050", spec_path="openapi.yaml")
+    pdf_two = render_pdf(findings, target_url="http://127.0.0.1:5050", spec_path="openapi.yaml")
+    assert pdf_one == pdf_two
+    assert pdf_one.startswith(b"%PDF-1.4\n")
+    assert b"xref\n" in pdf_one
+    assert pdf_one.endswith(b"%%EOF\n")
+    assert b"Page 1 of 2" in pdf_one or b"Page 1 of 3" in pdf_one
+    assert b"Page 2 of " in pdf_one
+
+    err = ScanError(endpoint="GET /bad", check_id="RATE-001", message="Timed (out) \\ test")
+    err_pdf = render_pdf([], errors=[err], scan_status="failed", include_timestamp=True)
+    assert err_pdf.startswith(b"%PDF-1.4\n")
+    assert b"SCAN ERRORS \\(1\\)" in err_pdf
+    assert b"Timed \\(out\\) \\\\ test" in err_pdf

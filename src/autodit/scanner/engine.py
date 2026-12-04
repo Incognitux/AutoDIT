@@ -34,6 +34,11 @@ def execute_scan(endpoints: list[Endpoint], config: ScanConfig) -> ScanResult:
             ):
                 continue
             for check in checks:
+                if (
+                    config.enabled_checks is not None
+                    and check.check_id not in config.enabled_checks
+                ):
+                    continue
                 if not check.is_applicable(endpoint, config):
                     continue
                 checks_attempted += 1
