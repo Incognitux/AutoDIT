@@ -91,7 +91,14 @@ autodit/
 │       └── reporting/
 │           ├── __init__.py
 │           ├── prioritizer.py  # Algorithmic compound threat matrix (pure function)
-│           └── renderers.py    # Markdown, JSON, and SARIF v2.1.0 report renderers
+│           ├── renderers.py    # Markdown, JSON, and SARIF v2.1.0 report renderers
+│           ├── html_renderer.py# Self-contained HTML report renderer
+│           └── pdf_renderer.py # Zero-dependency deterministic PDF 1.4 renderer
+│       └── ui/                 # Local FastAPI dark security console (`autodit ui`)
+│           ├── __init__.py
+│           ├── schemas.py      # Request models & upload validation
+│           ├── server.py       # Localhost-guarded FastAPI app & multi-format exports
+│           └── static/         # Dark UI frontend (index.html, styles.css, app.js)
 ├── vuln_api/                   # Isolated test target (never packaged into distribution)
 │   ├── __init__.py
 │   ├── __main__.py             # python -m vuln_api (launches uvicorn on :5050)
@@ -116,7 +123,8 @@ autodit/
     ├── test_renderers.py       # JSON, Markdown, and SARIF rendering & determinism tests
     ├── test_roles.py           # Identity simulation and redaction tests
     ├── test_scan_vulnerable.py # Asserts exact expected findings on vulnerable routes
-    └── test_scan_hardened.py   # Asserts ZERO findings on hardened routes
+    ├── test_scan_hardened.py   # Asserts ZERO findings on hardened routes
+    └── test_ui_server.py       # Live FastAPI UI, CSRF/Host guards, and export tests
 ```
 
 ---
@@ -177,10 +185,13 @@ Static severity ratings lead to alert fatigue. AutoDIT correlates findings acros
 The prioritizer groups findings by endpoint, upgrades individual severity where compounding risks exist, and outputs a deterministically sorted list:
 `Severity (CRITICAL -> HIGH -> MEDIUM -> LOW) -> Endpoint -> Check ID`.
 
-### Phase 4: Rendering (`src/autodit/reporting/renderers.py`)
+### Phase 4: Rendering & Local Web Console (`src/autodit/reporting/` & `src/autodit/ui/`)
 - **JSON Renderer (`render_json`)**: Emits structured JSON suitable for pre-commit hooks, CI pipelines, and SIEM ingestion.
 - **Markdown Renderer (`render_markdown`)**: Emits human-readable reports featuring severity tags, endpoint details, sanitized evidence blocks, and actionable developer remediation advice.
 - **SARIF Renderer (`render_sarif`)**: Emits deterministic SARIF v2.1.0 JSON for GitHub Code Scanning and CI security annotations.
+- **HTML Renderer (`render_html`)**: Emits a self-contained, print-ready HTML report with a proportional severity distribution bar, structured HTTP wire-trace evidence blocks, and strict `html.escape` XSS protection.
+- **PDF Renderer (`render_pdf`)**: Zero-dependency deterministic PDF 1.4 generator with Type1 fonts, multi-page pagination, proportional severity bar, and wire-trace evidence cards.
+- **Local Security Console (`autodit ui`)**: Offline, localhost-bound (`127.0.0.1` / `localhost` / `::1`) FastAPI workspace with `Host` and `Origin` CSRF guards, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Content-Security-Policy`, `Cache-Control: no-store` on `/api/*`, live OpenAPI inspection, interactive finding triage, and one-click PDF/MD/JSON/SARIF/HTML downloads.
 
 ---
 

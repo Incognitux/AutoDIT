@@ -93,3 +93,4 @@ class ScanConfig:
     rate_limit_burst: int = 50
     timeout: float = 5.0
     roles: list[RoleContext] = field(default_factory=list)
+    enabled_checks: frozenset[str] | None = None

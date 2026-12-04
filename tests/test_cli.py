@@ -307,3 +307,53 @@ def test_cli_scan_sarif_stdout(tmp_path: Path) -> None:
     assert sarif["version"] == "2.1.0"
     assert sarif["runs"][0]["results"][0]["ruleId"] == "AUTH-001"
     assert sarif["runs"][0]["results"][0]["level"] == "error"
+
+
+def test_cli_scan_html_and_pdf_export_and_ui_validation(tmp_path: Path) -> None:
+    spec = _sample_spec(tmp_path)
+    runner = CliRunner()
+
+    with patch(
+        "autodit.cli.execute_scan",
+        return_value=ScanResult(findings=[_sample_finding(Severity.HIGH)]),
+    ):
+        html_res = runner.invoke(
+            cli,
+            ["scan", str(spec), "--target", "http://127.0.0.1:5050", "--format", "html"],
+        )
+        assert html_res.exit_code == 0
+        assert "<!DOCTYPE html>" in html_res.output
+        assert "AUTH-001" in html_res.output
+
+        pdf_no_out = runner.invoke(
+            cli,
+            ["scan", str(spec), "--target", "http://127.0.0.1:5050", "--format", "pdf"],
+        )
+        assert pdf_no_out.exit_code != 0
+        assert "PDF format requires --output" in pdf_no_out.output
+
+        pdf_path = tmp_path / "out" / "report.pdf"
+        pdf_res = runner.invoke(
+            cli,
+            [
+                "scan",
+                str(spec),
+                "--target",
+                "http://127.0.0.1:5050",
+                "--format",
+                "pdf",
+                "--output",
+                str(pdf_path),
+            ],
+        )
+        assert pdf_res.exit_code == 0
+        assert pdf_path.exists()
+        assert pdf_path.read_bytes().startswith(b"%PDF-1.4\n")
+
+    ui_help = runner.invoke(cli, ["ui", "--help"])
+    assert ui_help.exit_code == 0
+    assert "--no-browser" in ui_help.output
+
+    ui_remote_host = runner.invoke(cli, ["ui", "--host", "0.0.0.0", "--no-browser"])
+    assert ui_remote_host.exit_code != 0
+    assert "Refusing to bind" in ui_remote_host.output

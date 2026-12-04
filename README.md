@@ -101,9 +101,13 @@ In another terminal window, run AutoDIT against the bundled OpenAPI specificatio
 # Zero-configuration read-only scan
 autodit scan vuln_api/openapi.yaml --target http://127.0.0.1:5050
 
-# Include state-changing methods (e.g. POST /api/v1/login) and export JSON or SARIF
+# Include state-changing methods (e.g. POST /api/v1/login) and export JSON, SARIF, HTML, or PDF
 autodit scan vuln_api/openapi.yaml --target http://127.0.0.1:5050 --allow-state-changing --format json --output report.json
 autodit scan vuln_api/openapi.yaml --target http://127.0.0.1:5050 --allow-state-changing --format sarif --output report.sarif
+autodit scan vuln_api/openapi.yaml --target http://127.0.0.1:5050 --allow-state-changing --format pdf --output report.pdf
+
+# Launch the local dark-themed FastAPI Web Console (with downloadable PDF/MD/JSON/SARIF/HTML reports)
+autodit ui --port 8080
 
 # Optional multi-role simulation (BFLA / BOLA)
 autodit scan openapi.yaml --target http://127.0.0.1:5050 \
@@ -152,7 +156,7 @@ autodit scan <SPEC> [OPTIONS]
 | `--allow-remote` | `false` | Permit scanning non-localhost / non-private targets. |
 | `--allow-state-changing` | `false` | Permit probing `POST`, `PUT`, `PATCH`, and `DELETE` endpoints. |
 | `--rate-burst INTEGER` | `50` | Bounded burst size for `RATE-001` (`1`–`50`). |
-| `--format [markdown\|json\|sarif]` | `markdown` | Report output format (`sarif` emits SARIF v2.1.0 for GitHub Code Scanning). |
+| `--format [markdown\|json\|sarif\|html\|pdf]` | `markdown` | Report output format (`pdf` requires `--output`). |
 | `--output FILE` | stdout | Write the rendered report to a file. |
 | `--fail-on [none\|low\|medium\|high\|critical]` | `none` | Exit with code `1` if any finding meets or exceeds this severity. |
 | `--token TEXT` | — | Bearer token for primary user role simulation. |
@@ -243,6 +247,12 @@ AutoDIT/
       reporting/
         prioritizer.py     # Threat prioritization matrix (pure function)
         renderers.py       # JSON, Markdown, and SARIF v2.1.0 report formatters
+        html_renderer.py   # Self-contained print-ready HTML report renderer
+        pdf_renderer.py    # Zero-dependency deterministic PDF 1.4 report renderer
+      ui/                  # Local FastAPI dark security console & export endpoints
+        schemas.py         # Request models and OpenAPI upload validation
+        server.py          # Localhost-guarded FastAPI server (CSRF/Host/size checks)
+        static/            # Offline dark engineering UI (index.html, styles.css, app.js)
   vuln_api/                # Isolated test target (not packaged into wheel)
     __main__.py            # python -m vuln_api
     app.py                 # FastAPI app with vulnerable and hardened routes
@@ -266,6 +276,7 @@ AutoDIT/
     test_roles.py          # Multi-role BFLA/BOLA & header redaction tests
     test_scan_vulnerable.py# Asserts exact expected finding set + determinism against vuln_api
     test_scan_hardened.py  # Asserts zero findings against hardened routes
+    test_ui_server.py      # Live FastAPI UI routes, CSRF/host guards, and PDF/MD/JSON/SARIF/HTML exports
 ```
 
 ### CLI Workflow
@@ -339,9 +350,10 @@ autodit/
 │       ├── ingestion/      # OpenAPI 3.x parser & GraphQL SDL stub
 │       ├── scanner/        # Multi-role, fingerprinting, and check plugins
 │       │   └── checks/     # AUTH-001, CORS-001, DATA-001, HEADERS-001, INPUT-001, RATE-001
-│       └── reporting/      # Threat prioritizer matrix & JSON/MD/SARIF renderers
+│       ├── reporting/      # Threat prioritizer matrix & MD/JSON/SARIF/HTML/PDF renderers
+│       └── ui/             # Localhost-guarded FastAPI web console (`autodit ui`)
 ├── vuln_api/               # Isolated test API server & OpenAPI specification
-└── tests/                  # Unit and integration test suite (116 tests)
+└── tests/                  # Unit and integration test suite (122 tests)
 ```
 
 For a full judge/architecture walkthrough, measured benchmark numbers, and comparison against existing DAST scanners and REST fuzzers, see [PROJECT_WALKTHROUGH.md](PROJECT_WALKTHROUGH.md) and [HOW_IT_WORKS.md](HOW_IT_WORKS.md).

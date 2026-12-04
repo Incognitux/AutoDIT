@@ -84,15 +84,18 @@ def vuln_api_url() -> Iterator[str]:
     thread.start()
 
     base_url = f"http://127.0.0.1:{port}"
+    session = requests.Session()
+    session.trust_env = False
     deadline = time.monotonic() + 5.0
     while time.monotonic() < deadline:
         try:
-            resp = requests.get(f"{base_url}/api/v1/health", timeout=0.5)
+            resp = session.get(f"{base_url}/api/v1/health", timeout=0.5)
             if resp.status_code == 200:
                 break
         except requests.RequestException:
             time.sleep(0.05)
     else:
+        session.close()
         server.should_exit = True
         thread.join(timeout=2.0)
         raise RuntimeError("vuln_api test server failed to become ready within 5s")
@@ -100,6 +103,7 @@ def vuln_api_url() -> Iterator[str]:
     try:
         yield base_url
     finally:
+        session.close()
         server.should_exit = True
         thread.join(timeout=5.0)
         vuln_app_module._HARDENED_LOGIN_HITS.clear()

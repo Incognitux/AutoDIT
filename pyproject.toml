@@ -17,6 +17,10 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+ui = [
+    "fastapi>=0.110.0",
+    "uvicorn>=0.28.0",
+]
 dev = [
     "pytest>=8.0.0",
     "pytest-httpserver>=1.0.8",
@@ -31,6 +35,9 @@ autodit = "autodit.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+autodit = ["ui/static/*"]
 
 [tool.ruff]
 line-length = 100
