@@ -17,23 +17,16 @@
       <span id="app-version" class="mono muted version-tag">v0.1.0</span>
     </div>
 
-    <div class="guard-rail" aria-label="Active safety guards">
+    <div class="guard-rail mono" aria-label="Active safety guards">
       <span id="guard-host" class="guard-item"><span class="guard-dot" aria-hidden="true"></span><span class="guard-text">Localhost only</span></span>
-      <span class="guard-sep" aria-hidden="true"></span>
+      <span class="guard-sep" aria-hidden="true">·</span>
       <span id="guard-mode" class="guard-item"><span class="guard-dot" aria-hidden="true"></span><span class="guard-text">Read-only</span></span>
-      <span class="guard-sep" aria-hidden="true"></span>
-      <span id="guard-burst" class="guard-item mono">Burst &le; 50</span>
+      <span class="guard-sep" aria-hidden="true">·</span>
+      <span id="guard-burst" class="guard-item">Burst &le; 50</span>
     </div>
 
     <div class="export-bar">
-      <span class="muted label-inline">
-        <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-          <polyline points="7 10 12 15 17 10"/>
-          <line x1="12" y1="15" x2="12" y2="3"/>
-        </svg>
-        Export
-      </span>
+      <span class="muted label-inline">Export</span>
       <div class="export-group" role="group" aria-label="Export report formats">
         <button type="button" class="btn btn-sm" data-export="pdf" disabled>PDF</button>
         <button type="button" class="btn btn-sm" data-export="markdown" disabled>MD</button>
@@ -49,7 +42,7 @@
       <div class="sidebar-scroll">
         <section class="side-section">
           <div class="section-head">
-            <h2>Target &amp; specification</h2>
+            <h2>Target &amp; spec</h2>
             <button type="button" id="btn-demo" class="btn btn-xs">Load vuln_api</button>
           </div>
           <label class="field">
@@ -63,7 +56,7 @@
                 <polyline points="17 8 12 3 7 8"/>
                 <line x1="12" y1="3" x2="12" y2="15"/>
               </svg>
-              Upload spec
+              Upload
               <input id="spec-file" type="file" accept=".yaml,.yml,.json" hidden>
             </label>
             <button type="button" id="btn-inspect" class="btn btn-sm">Inspect</button>
@@ -75,60 +68,71 @@
           </label>
         </section>
 
-        <section class="side-section">
-          <div class="section-head">
-            <h2>Execution controls</h2>
-          </div>
-          <div class="grid-2">
-            <label class="field">
-              <span>Rate burst (1–50)</span>
-              <input id="rate-burst" type="number" min="1" max="50" value="50">
-            </label>
-            <label class="field">
-              <span>Timeout (s)</span>
-              <input id="req-timeout" type="number" min="0.2" max="30" step="0.5" value="5.0">
-            </label>
-          </div>
-          <div class="toggle-group">
-            <label class="check-row">
-              <input id="allow-state" type="checkbox">
-              <span>Allow state-changing (POST/PUT/PATCH/DELETE)</span>
-            </label>
-            <label class="check-row">
-              <input id="allow-remote" type="checkbox">
-              <span>Allow remote (non-localhost) target</span>
-            </label>
-            <label class="check-row">
-              <input id="include-ts" type="checkbox">
-              <span>Include UTC timestamp in report</span>
-            </label>
-          </div>
-        </section>
+        <details class="advanced-panel">
+          <summary class="advanced-summary">
+            <span>Advanced options</span>
+            <svg class="icon chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="6 9 12 15 18 9"/>
+            </svg>
+          </summary>
 
-        <section class="side-section">
-          <div class="section-head">
-            <h2>Checks</h2>
-            <div class="inline-links">
-              <button type="button" id="checks-all" class="link-btn">All</button>
-              <button type="button" id="checks-none" class="link-btn">None</button>
-            </div>
-          </div>
-          <div id="checks-list" class="checks-list"></div>
-        </section>
+          <div class="advanced-body">
+            <section class="side-section">
+              <div class="section-head">
+                <h2>Execution controls</h2>
+              </div>
+              <div class="grid-2">
+                <label class="field">
+                  <span>Rate burst (1–50)</span>
+                  <input id="rate-burst" type="number" min="1" max="50" value="50">
+                </label>
+                <label class="field">
+                  <span>Timeout (s)</span>
+                  <input id="req-timeout" type="number" min="0.2" max="30" step="0.5" value="5.0">
+                </label>
+              </div>
+              <div class="toggle-group">
+                <label class="check-row">
+                  <input id="allow-state" type="checkbox">
+                  <span>Allow state-changing (POST/PUT/PATCH/DELETE)</span>
+                </label>
+                <label class="check-row">
+                  <input id="allow-remote" type="checkbox">
+                  <span>Allow remote (non-localhost) target</span>
+                </label>
+                <label class="check-row">
+                  <input id="include-ts" type="checkbox">
+                  <span>Include UTC timestamp in report</span>
+                </label>
+              </div>
+            </section>
 
-        <section class="side-section">
-          <div class="section-head">
-            <h2>Multi-role tokens</h2>
-            <button type="button" id="btn-add-role" class="btn btn-xs">
-              <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <line x1="12" y1="5" x2="12" y2="19"/>
-                <line x1="5" y1="12" x2="19" y2="12"/>
-              </svg>
-              Role
-            </button>
+            <section class="side-section">
+              <div class="section-head">
+                <h2>Checks</h2>
+                <div class="inline-links">
+                  <button type="button" id="checks-all" class="link-btn">All</button>
+                  <button type="button" id="checks-none" class="link-btn">None</button>
+                </div>
+              </div>
+              <div id="checks-list" class="checks-list"></div>
+            </section>
+
+            <section class="side-section">
+              <div class="section-head">
+                <h2>Multi-role tokens</h2>
+                <button type="button" id="btn-add-role" class="btn btn-xs">
+                  <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <line x1="12" y1="5" x2="12" y2="19"/>
+                    <line x1="5" y1="12" x2="19" y2="12"/>
+                  </svg>
+                  Role
+                </button>
+              </div>
+              <div id="roles-list" class="roles-list"></div>
+            </section>
           </div>
-          <div id="roles-list" class="roles-list"></div>
-        </section>
+        </details>
       </div>
 
       <div class="run-footer">
@@ -144,63 +148,53 @@
     <main class="workspace">
       <div id="alert-box" class="alert hidden" role="alert"></div>
 
-      <section class="summary-grid" aria-label="Audit summary">
-        <div class="kpi-row">
-          <div class="kpi">
-            <span class="kpi-label">Status</span>
-            <span id="kpi-status" class="kpi-val kpi-val-text mono">Idle</span>
+      <section class="summary-strip" aria-label="Audit summary">
+        <div class="summary-metrics">
+          <div class="metric">
+            <span class="metric-label">Status</span>
+            <span id="kpi-status" class="metric-val metric-val-text mono">Idle</span>
           </div>
-          <div class="kpi">
-            <span class="kpi-label">Endpoints</span>
-            <span id="kpi-endpoints" class="kpi-val mono">0</span>
+          <div class="metric">
+            <span class="metric-label">Endpoints</span>
+            <span id="kpi-endpoints" class="metric-val mono">0</span>
           </div>
-          <div class="kpi">
-            <span class="kpi-label">Findings</span>
-            <span id="kpi-total" class="kpi-val mono">0</span>
+          <div class="metric">
+            <span class="metric-label">Findings</span>
+            <span id="kpi-total" class="metric-val mono">0</span>
           </div>
-          <div class="kpi">
-            <span class="kpi-label">Latency</span>
-            <span id="kpi-latency" class="kpi-val kpi-val-text mono">—</span>
+          <div class="metric">
+            <span class="metric-label">Latency</span>
+            <span id="kpi-latency" class="metric-val metric-val-text mono">—</span>
           </div>
-        </div>
-
-        <div class="posture-card">
+          <div class="metric-divider" aria-hidden="true"></div>
           <div class="posture-counts">
             <div class="posture-item">
-              <div class="posture-item-head">
-                <span class="posture-dot sev-bg-CRITICAL" aria-hidden="true"></span>
-                <span class="posture-label">Critical</span>
-              </div>
+              <span class="posture-dot sev-bg-CRITICAL" aria-hidden="true"></span>
+              <span class="posture-label">Critical</span>
               <span id="kpi-crit" class="posture-val mono sev-CRITICAL">0</span>
             </div>
             <div class="posture-item">
-              <div class="posture-item-head">
-                <span class="posture-dot sev-bg-HIGH" aria-hidden="true"></span>
-                <span class="posture-label">High</span>
-              </div>
+              <span class="posture-dot sev-bg-HIGH" aria-hidden="true"></span>
+              <span class="posture-label">High</span>
               <span id="kpi-high" class="posture-val mono sev-HIGH">0</span>
             </div>
             <div class="posture-item">
-              <div class="posture-item-head">
-                <span class="posture-dot sev-bg-MEDIUM" aria-hidden="true"></span>
-                <span class="posture-label">Medium</span>
-              </div>
+              <span class="posture-dot sev-bg-MEDIUM" aria-hidden="true"></span>
+              <span class="posture-label">Medium</span>
               <span id="kpi-med" class="posture-val mono sev-MEDIUM">0</span>
             </div>
             <div class="posture-item">
-              <div class="posture-item-head">
-                <span class="posture-dot sev-bg-LOW" aria-hidden="true"></span>
-                <span class="posture-label">Low</span>
-              </div>
+              <span class="posture-dot sev-bg-LOW" aria-hidden="true"></span>
+              <span class="posture-label">Low</span>
               <span id="kpi-low" class="posture-val mono sev-LOW">0</span>
             </div>
           </div>
-          <div class="posture-bar" id="posture-bar" aria-label="Severity distribution">
-            <span class="posture-seg sev-bg-CRITICAL" id="bar-crit" style="width: 0%"></span>
-            <span class="posture-seg sev-bg-HIGH" id="bar-high" style="width: 0%"></span>
-            <span class="posture-seg sev-bg-MEDIUM" id="bar-med" style="width: 0%"></span>
-            <span class="posture-seg sev-bg-LOW" id="bar-low" style="width: 0%"></span>
-          </div>
+        </div>
+        <div class="posture-bar" id="posture-bar" aria-label="Severity distribution">
+          <span class="posture-seg sev-bg-CRITICAL" id="bar-crit" style="width: 0%"></span>
+          <span class="posture-seg sev-bg-HIGH" id="bar-high" style="width: 0%"></span>
+          <span class="posture-seg sev-bg-MEDIUM" id="bar-med" style="width: 0%"></span>
+          <span class="posture-seg sev-bg-LOW" id="bar-low" style="width: 0%"></span>
         </div>
       </section>
 
@@ -228,7 +222,7 @@
               <circle cx="11" cy="11" r="8"/>
               <line x1="21" y1="21" x2="16.65" y2="16.65"/>
             </svg>
-            <input id="filter-search" type="search" placeholder="Filter endpoint or title">
+            <input id="filter-search" type="search" placeholder="Search endpoint or title">
           </div>
         </div>
 
