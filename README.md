@@ -252,7 +252,7 @@ AutoDIT/
       ui/                  # Local FastAPI dark security console & export endpoints
         schemas.py         # Request models and OpenAPI upload validation
         server.py          # Localhost-guarded FastAPI server (CSRF/Host/size checks)
-        static/            # Offline dark engineering UI (index.html, styles.css, app.js)
+        static/            # Offline dark engineering UI (modal spec editor, URL combobox, resizable panes)
   vuln_api/                # Isolated test target (not packaged into wheel)
     __main__.py            # python -m vuln_api
     app.py                 # FastAPI app with vulnerable and hardened routes
@@ -353,7 +353,7 @@ autodit/
 │       ├── reporting/      # Threat prioritizer matrix & MD/JSON/SARIF/HTML/PDF renderers
 │       └── ui/             # Localhost-guarded FastAPI web console (`autodit ui`)
 ├── vuln_api/               # Isolated test API server & OpenAPI specification
-└── tests/                  # Unit and integration test suite (122 tests)
+└── tests/                  # Unit and integration test suite (125 tests)
 ```
 
 For a full judge/architecture walkthrough, measured benchmark numbers, and comparison against existing DAST scanners and REST fuzzers, see [PROJECT_WALKTHROUGH.md](PROJECT_WALKTHROUGH.md) and [HOW_IT_WORKS.md](HOW_IT_WORKS.md).

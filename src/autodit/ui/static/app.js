@@ -1,5 +1,23 @@
 "use strict";
 
+const TARGET_PRESETS = [
+  "http://127.0.0.1:5050",
+  "http://localhost:5050",
+  "http://127.0.0.1:8000",
+  "http://127.0.0.1:3000",
+  "http://127.0.0.1:8080",
+];
+const RECENT_TARGETS_KEY = "autodit.ui.recentTargets";
+const MAX_RECENT_TARGETS = 8;
+const SIDEBAR_WIDTH_KEY = "autodit.ui.sidebarWidth";
+const SPLIT_RATIO_KEY = "autodit.ui.splitRatio";
+const DEFAULT_SIDEBAR_WIDTH = 340;
+const MIN_SIDEBAR_WIDTH = 280;
+const MAX_SIDEBAR_WIDTH = 540;
+const DEFAULT_SPLIT_RATIO = 54;
+const MIN_SPLIT_RATIO = 30;
+const MAX_SPLIT_RATIO = 70;
+
 const state = {
   meta: null,
   endpoints: [],
@@ -8,9 +26,446 @@ const state = {
   sevFilter: "ALL",
   selectedFindingIdx: -1,
   previewFmt: "markdown",
+  specDraftBeforeOpen: "",
+  specStatus: { kind: "neutral", text: "No spec loaded" },
+  specStatusBeforeOpen: { kind: "neutral", text: "No spec loaded" },
+  recentTargets: [],
+  comboboxOpen: false,
+  comboboxActiveIdx: -1,
+  comboboxOptions: [],
+  sidebarWidth: DEFAULT_SIDEBAR_WIDTH,
+  splitRatio: DEFAULT_SPLIT_RATIO,
 };
 
 const $ = (id) => document.getElementById(id);
+
+function getSidebarMaxWidth() {
+  return Math.max(MIN_SIDEBAR_WIDTH, Math.min(MAX_SIDEBAR_WIDTH, window.innerWidth - 360));
+}
+
+function clampSidebarWidth(px) {
+  const num = Number(px);
+  if (!Number.isFinite(num)) return DEFAULT_SIDEBAR_WIDTH;
+  return Math.round(Math.min(getSidebarMaxWidth(), Math.max(MIN_SIDEBAR_WIDTH, num)));
+}
+
+function clampSplitRatio(pct) {
+  const num = Number(pct);
+  if (!Number.isFinite(num)) return DEFAULT_SPLIT_RATIO;
+  const clamped = Math.min(MAX_SPLIT_RATIO, Math.max(MIN_SPLIT_RATIO, num));
+  return Math.round(clamped * 10) / 10;
+}
+
+function applySidebarWidth(px, { persist = false } = {}) {
+  const maxWidth = getSidebarMaxWidth();
+  const clamped = clampSidebarWidth(px);
+  state.sidebarWidth = clamped;
+  document.documentElement.style.setProperty("--sidebar-width", `${clamped}px`);
+  const resizer = $("resizer-sidebar");
+  if (resizer) {
+    resizer.setAttribute("aria-valuemin", String(MIN_SIDEBAR_WIDTH));
+    resizer.setAttribute("aria-valuemax", String(maxWidth));
+    resizer.setAttribute("aria-valuenow", String(clamped));
+  }
+  if (persist) {
+    try {
+      window.localStorage.setItem(SIDEBAR_WIDTH_KEY, String(clamped));
+    } catch {
+      // Ignore storage errors (private mode / quota)
+    }
+  }
+}
+
+function applySplitRatio(pct, { persist = false } = {}) {
+  const clamped = clampSplitRatio(pct);
+  state.splitRatio = clamped;
+  document.documentElement.style.setProperty("--findings-split", `${clamped}%`);
+  const resizer = $("resizer-detail");
+  if (resizer) {
+    resizer.setAttribute("aria-valuemin", String(MIN_SPLIT_RATIO));
+    resizer.setAttribute("aria-valuemax", String(MAX_SPLIT_RATIO));
+    resizer.setAttribute("aria-valuenow", String(clamped));
+  }
+  if (persist) {
+    try {
+      window.localStorage.setItem(SPLIT_RATIO_KEY, String(clamped));
+    } catch {
+      // Ignore storage errors (private mode / quota)
+    }
+  }
+}
+
+function restorePaneSizes() {
+  let savedSidebar = DEFAULT_SIDEBAR_WIDTH;
+  let savedSplit = DEFAULT_SPLIT_RATIO;
+  try {
+    const rawSidebar = window.localStorage.getItem(SIDEBAR_WIDTH_KEY);
+    if (rawSidebar !== null) savedSidebar = Number(rawSidebar);
+    const rawSplit = window.localStorage.getItem(SPLIT_RATIO_KEY);
+    if (rawSplit !== null) savedSplit = Number(rawSplit);
+  } catch {
+    // Ignore storage errors (private mode / quota)
+  }
+  applySidebarWidth(savedSidebar, { persist: false });
+  applySplitRatio(savedSplit, { persist: false });
+}
+
+function attachVerticalResizer(resizerEl, { defaultValue, step, getValue, onApply, createDragUpdater }) {
+  if (!resizerEl) return;
+
+  let activePointerId = null;
+  let rafId = 0;
+  let pendingClientX = 0;
+  let dragUpdater = null;
+
+  const stopDrag = () => {
+    if (rafId) {
+      window.cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+    if (activePointerId !== null) {
+      try {
+        if (resizerEl.hasPointerCapture(activePointerId)) {
+          resizerEl.releasePointerCapture(activePointerId);
+        }
+      } catch {
+        // Ignore if pointer capture was already released
+      }
+    }
+    activePointerId = null;
+    dragUpdater = null;
+    resizerEl.classList.remove("is-active");
+    document.body.classList.remove("is-resizing");
+  };
+
+  resizerEl.addEventListener("pointerdown", (ev) => {
+    if (ev.button !== 0) return;
+    ev.preventDefault();
+    dragUpdater = createDragUpdater(ev);
+    if (!dragUpdater) return;
+
+    activePointerId = ev.pointerId;
+    pendingClientX = ev.clientX;
+    resizerEl.classList.add("is-active");
+    document.body.classList.add("is-resizing");
+    try {
+      resizerEl.setPointerCapture(ev.pointerId);
+    } catch {
+      // Ignore environments without pointer capture
+    }
+  });
+
+  resizerEl.addEventListener("pointermove", (ev) => {
+    if (activePointerId === null || ev.pointerId !== activePointerId || !dragUpdater) return;
+    pendingClientX = ev.clientX;
+    if (rafId) return;
+    rafId = window.requestAnimationFrame(() => {
+      rafId = 0;
+      if (!dragUpdater) return;
+      onApply(dragUpdater(pendingClientX), { persist: true });
+    });
+  });
+
+  resizerEl.addEventListener("pointerup", (ev) => {
+    if (activePointerId === null || ev.pointerId !== activePointerId) return;
+    if (dragUpdater) {
+      onApply(dragUpdater(ev.clientX), { persist: true });
+    }
+    stopDrag();
+  });
+
+  resizerEl.addEventListener("pointercancel", (ev) => {
+    if (activePointerId === null || ev.pointerId !== activePointerId) return;
+    stopDrag();
+  });
+
+  resizerEl.addEventListener("dblclick", () => {
+    onApply(defaultValue, { persist: true });
+  });
+
+  resizerEl.addEventListener("keydown", (ev) => {
+    if (ev.key === "ArrowLeft") {
+      ev.preventDefault();
+      onApply(getValue() - step, { persist: true });
+    } else if (ev.key === "ArrowRight") {
+      ev.preventDefault();
+      onApply(getValue() + step, { persist: true });
+    } else if (ev.key === "Home") {
+      ev.preventDefault();
+      onApply(defaultValue, { persist: true });
+    }
+  });
+}
+
+function initResizers() {
+  restorePaneSizes();
+
+  attachVerticalResizer($("resizer-sidebar"), {
+    defaultValue: DEFAULT_SIDEBAR_WIDTH,
+    step: 16,
+    getValue: () => state.sidebarWidth,
+    onApply: applySidebarWidth,
+    createDragUpdater: (startEv) => {
+      const sidebar = $("sidebar-pane");
+      if (!sidebar) return null;
+      const startX = startEv.clientX;
+      const startWidth = sidebar.getBoundingClientRect().width;
+      return (clientX) => startWidth + (clientX - startX);
+    },
+  });
+
+  attachVerticalResizer($("resizer-detail"), {
+    defaultValue: DEFAULT_SPLIT_RATIO,
+    step: 2,
+    getValue: () => state.splitRatio,
+    onApply: applySplitRatio,
+    createDragUpdater: (startEv) => {
+      const splitView = document.querySelector(".split-view");
+      const tableWrap = splitView && splitView.querySelector(".table-wrap");
+      if (!splitView || !tableWrap) return null;
+      const containerWidth = splitView.getBoundingClientRect().width;
+      if (containerWidth <= 0) return null;
+      const startX = startEv.clientX;
+      const startLeftWidth = tableWrap.getBoundingClientRect().width;
+      return (clientX) => ((startLeftWidth + (clientX - startX)) / containerWidth) * 100;
+    },
+  });
+
+  window.addEventListener("resize", () => {
+    if (window.innerWidth > 1120) {
+      applySidebarWidth(state.sidebarWidth, { persist: false });
+    }
+  });
+}
+
+function loadRecentTargets() {
+  try {
+    const raw = window.localStorage.getItem(RECENT_TARGETS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const seen = new Set();
+    const out = [];
+    for (const item of parsed) {
+      if (typeof item !== "string") continue;
+      const trimmed = item.trim();
+      if (!trimmed || seen.has(trimmed)) continue;
+      seen.add(trimmed);
+      out.push(trimmed);
+      if (out.length >= MAX_RECENT_TARGETS) break;
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+function saveRecentTarget(url) {
+  const trimmed = String(url || "").trim();
+  if (!trimmed) return;
+  const next = [trimmed, ...state.recentTargets.filter((u) => u !== trimmed)].slice(
+    0,
+    MAX_RECENT_TARGETS
+  );
+  state.recentTargets = next;
+  try {
+    window.localStorage.setItem(RECENT_TARGETS_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage errors (private mode / quota)
+  }
+}
+
+function summarizeStatusError(msg) {
+  const cleaned = String(msg || "Error").replace(/^Error:\s*/i, "").replace(/\s+/g, " ").trim();
+  if (cleaned.length <= 110) return cleaned || "Error";
+  return `${cleaned.slice(0, 107)}\u2026`;
+}
+
+function setSpecStatus(kind, message) {
+  state.specStatus = { kind, text: message };
+  const statusEl = $("spec-status");
+  if (!statusEl) return;
+  statusEl.classList.remove("is-ok", "is-error");
+  if (kind === "ok") statusEl.classList.add("is-ok");
+  else if (kind === "error") statusEl.classList.add("is-error");
+  const textEl = statusEl.querySelector(".spec-status-text");
+  if (textEl) textEl.textContent = message;
+  statusEl.title = message;
+}
+
+function showModalError(msg) {
+  const box = $("spec-modal-error");
+  if (!box) return;
+  if (!msg) {
+    box.classList.add("hidden");
+    box.textContent = "";
+    return;
+  }
+  box.textContent = msg;
+  box.classList.remove("hidden");
+}
+
+function openSpecModal() {
+  const modal = $("spec-modal");
+  if (!modal) return;
+  state.specDraftBeforeOpen = $("spec-content").value;
+  state.specStatusBeforeOpen = { ...state.specStatus };
+  $("modal-spec-filename").textContent = $("spec-filename").textContent || "openapi.yaml";
+  showModalError("");
+  if (typeof modal.showModal === "function") {
+    if (!modal.open) modal.showModal();
+  } else {
+    modal.setAttribute("open", "");
+  }
+  $("spec-content").focus();
+}
+
+function closeSpecModal({ restore = false } = {}) {
+  const modal = $("spec-modal");
+  if (!modal) return;
+  if (restore) {
+    $("spec-content").value = state.specDraftBeforeOpen;
+    setSpecStatus(state.specStatusBeforeOpen.kind, state.specStatusBeforeOpen.text);
+  }
+  showModalError("");
+  if (typeof modal.close === "function") {
+    if (modal.open) modal.close();
+  } else {
+    modal.removeAttribute("open");
+  }
+  $("btn-edit-spec").focus();
+}
+
+async function saveSpecModal() {
+  const saveBtn = $("btn-spec-save");
+  saveBtn.disabled = true;
+  showModalError("");
+  try {
+    await inspectCurrentSpec();
+    closeSpecModal({ restore: false });
+  } catch (err) {
+    showModalError(err.message);
+  } finally {
+    saveBtn.disabled = false;
+  }
+}
+
+function getTargetOptions(filterText = "") {
+  const seen = new Set();
+  const all = [];
+  for (const url of TARGET_PRESETS) {
+    if (!seen.has(url)) {
+      seen.add(url);
+      all.push({ value: url, kind: "Preset" });
+    }
+  }
+  for (const url of state.recentTargets) {
+    if (!seen.has(url)) {
+      seen.add(url);
+      all.push({ value: url, kind: "Recent" });
+    }
+  }
+  const q = filterText.trim().toLowerCase();
+  if (!q) return all;
+  return all.filter((opt) => opt.value.toLowerCase().includes(q));
+}
+
+function syncActiveDescendant() {
+  const input = $("target-url");
+  if (!state.comboboxOpen || state.comboboxActiveIdx < 0) {
+    input.removeAttribute("aria-activedescendant");
+    return;
+  }
+  input.setAttribute("aria-activedescendant", `target-opt-${state.comboboxActiveIdx}`);
+}
+
+function renderTargetMenu() {
+  const menu = $("target-url-menu");
+  const currentVal = $("target-url").value.trim();
+  menu.replaceChildren();
+
+  state.comboboxOptions.forEach((opt, idx) => {
+    const li = document.createElement("li");
+    li.id = `target-opt-${idx}`;
+    li.role = "option";
+    li.className = "combobox-option";
+    const isCurrent = opt.value === currentVal;
+    li.setAttribute("aria-selected", isCurrent ? "true" : "false");
+    if (isCurrent) li.classList.add("selected");
+    if (idx === state.comboboxActiveIdx) li.classList.add("active");
+
+    const urlSpan = document.createElement("span");
+    urlSpan.className = "mono combobox-opt-url";
+    urlSpan.textContent = opt.value;
+
+    const badgeSpan = document.createElement("span");
+    badgeSpan.className = "combobox-opt-badge";
+    badgeSpan.textContent = opt.kind;
+
+    li.append(urlSpan, badgeSpan);
+    li.addEventListener("mousedown", (ev) => ev.preventDefault());
+    li.addEventListener("click", () => selectTargetOption(opt.value));
+    li.addEventListener("mousemove", () => {
+      if (state.comboboxActiveIdx !== idx) {
+        state.comboboxActiveIdx = idx;
+        updateComboboxHighlight();
+      }
+    });
+    menu.appendChild(li);
+  });
+
+  syncActiveDescendant();
+}
+
+function updateComboboxHighlight() {
+  const menu = $("target-url-menu");
+  const items = menu.children;
+  for (let i = 0; i < items.length; i += 1) {
+    items[i].classList.toggle("active", i === state.comboboxActiveIdx);
+  }
+  if (state.comboboxActiveIdx >= 0 && items[state.comboboxActiveIdx]) {
+    items[state.comboboxActiveIdx].scrollIntoView({ block: "nearest" });
+  }
+  syncActiveDescendant();
+}
+
+function openTargetMenu({ filter = false } = {}) {
+  const input = $("target-url");
+  const toggle = $("btn-target-toggle");
+  const menu = $("target-url-menu");
+  const options = getTargetOptions(filter ? input.value : "");
+  if (filter && options.length === 0) {
+    closeTargetMenu();
+    return;
+  }
+
+  state.comboboxOptions = options;
+  state.comboboxOpen = true;
+  const currentVal = input.value.trim();
+  const matchIdx = options.findIndex((o) => o.value === currentVal);
+  state.comboboxActiveIdx = matchIdx >= 0 ? matchIdx : options.length > 0 ? 0 : -1;
+
+  renderTargetMenu();
+  menu.classList.remove("hidden");
+  input.setAttribute("aria-expanded", "true");
+  toggle.setAttribute("aria-expanded", "true");
+}
+
+function closeTargetMenu() {
+  if (!state.comboboxOpen) return;
+  state.comboboxOpen = false;
+  state.comboboxActiveIdx = -1;
+  $("target-url-menu").classList.add("hidden");
+  $("target-url").setAttribute("aria-expanded", "false");
+  $("btn-target-toggle").setAttribute("aria-expanded", "false");
+  $("target-url").removeAttribute("aria-activedescendant");
+}
+
+function selectTargetOption(value) {
+  $("target-url").value = value;
+  closeTargetMenu();
+  $("target-url").focus();
+}
 
 function formatStatusLabel(status) {
   if (!status) return "Idle";
@@ -95,9 +550,11 @@ function addRoleRow(name = "", privilege = "user", token = "") {
   const nameInput = document.createElement("input");
   nameInput.type = "text";
   nameInput.placeholder = "Role name";
+  nameInput.setAttribute("aria-label", "Role name");
   nameInput.value = name;
 
   const privSelect = document.createElement("select");
+  privSelect.setAttribute("aria-label", "Role privilege");
   const privs = (state.meta && state.meta.privileges) || ["low", "user", "alt_user", "high", "admin"];
   for (const p of privs) {
     const opt = document.createElement("option");
@@ -110,6 +567,7 @@ function addRoleRow(name = "", privilege = "user", token = "") {
   const tokInput = document.createElement("input");
   tokInput.type = "password";
   tokInput.placeholder = "Bearer token";
+  tokInput.setAttribute("aria-label", "Bearer token");
   tokInput.value = token;
 
   const rmBtn = document.createElement("button");
@@ -119,7 +577,7 @@ function addRoleRow(name = "", privilege = "user", token = "") {
   rmBtn.appendChild(createRemoveIcon());
   rmBtn.addEventListener("click", () => row.remove());
 
-  row.append(nameInput, privSelect, tokInput, rmBtn);
+  row.append(nameInput, privSelect, rmBtn, tokInput);
   $("roles-list").appendChild(row);
 }
 
@@ -406,31 +864,42 @@ async function apiJson(url, options) {
 async function inspectCurrentSpec() {
   const specContent = $("spec-content").value.trim();
   if (!specContent) {
-    showAlert("Provide an OpenAPI specification or load the vuln_api preset first");
-    return;
+    const msg = "Provide an OpenAPI specification or load the vuln_api preset first";
+    setSpecStatus("error", "No spec loaded");
+    throw new Error(msg);
   }
   showAlert("");
-  const data = await apiJson("/api/inspect-spec", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      spec_content: specContent,
-      spec_filename: $("spec-filename").textContent || "openapi.yaml",
-    }),
-  });
-  state.endpoints = data.endpoints;
-  state.selectedEndpoints = new Set(data.endpoints.map((e) => e.key));
-  $("kpi-endpoints").textContent = String(data.endpoints.length);
-  $("telemetry-detail").textContent = `Parsed ${data.endpoints.length} endpoints in ${data.parse_ms} ms`;
-  renderAttackSurface();
+  try {
+    const data = await apiJson("/api/inspect-spec", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        spec_content: specContent,
+        spec_filename: $("spec-filename").textContent || "openapi.yaml",
+      }),
+    });
+    state.endpoints = data.endpoints;
+    state.selectedEndpoints = new Set(data.endpoints.map((e) => e.key));
+    $("kpi-endpoints").textContent = String(data.endpoints.length);
+    $("telemetry-detail").textContent = `Parsed ${data.endpoints.length} endpoints in ${data.parse_ms} ms`;
+    const count = data.endpoints.length;
+    setSpecStatus("ok", `Parsed \u00b7 ${count} endpoint${count === 1 ? "" : "s"}`);
+    renderAttackSurface();
+    return data;
+  } catch (err) {
+    setSpecStatus("error", summarizeStatusError(err.message));
+    throw err;
+  }
 }
 
 async function runAudit() {
   const specContent = $("spec-content").value.trim();
   if (!specContent) {
+    setSpecStatus("error", "No spec loaded");
     showAlert("Load or paste an OpenAPI specification before running an audit");
     return;
   }
+  closeTargetMenu();
   const btn = $("btn-run");
   const btnLabel = $("btn-run-label");
   btn.disabled = true;
@@ -438,10 +907,11 @@ async function runAudit() {
   showAlert("");
 
   try {
+    const targetUrl = $("target-url").value.trim();
     const payload = {
       spec_content: specContent,
       spec_filename: $("spec-filename").textContent || "openapi.yaml",
-      target_url: $("target-url").value.trim(),
+      target_url: targetUrl,
       allow_remote: $("allow-remote").checked,
       allow_state_changing: $("allow-state").checked,
       rate_burst: Math.min(50, Math.max(1, Number($("rate-burst").value || 50))),
@@ -458,6 +928,8 @@ async function runAudit() {
       body: JSON.stringify(payload),
     });
 
+    saveRecentTarget(targetUrl);
+
     state.lastScan = data;
     state.endpoints = data.endpoints;
     state.selectedEndpoints = new Set(data.endpoints.map((e) => e.key));
@@ -465,7 +937,7 @@ async function runAudit() {
 
     const statusEl = $("kpi-status");
     statusEl.textContent = formatStatusLabel(data.summary.status);
-    statusEl.className = `kpi-val kpi-val-text mono status-${data.summary.status}`;
+    statusEl.className = `metric-val metric-val-text mono status-${data.summary.status}`;
     $("kpi-endpoints").textContent = String(data.summary.endpoints_audited);
     $("kpi-total").textContent = String(data.summary.total);
     $("kpi-crit").textContent = String(data.summary.by_severity.CRITICAL);
@@ -479,9 +951,12 @@ async function runAudit() {
       `parse ${data.telemetry.parse_ms} ms | scan ${data.telemetry.scan_ms} ms | checks ${data.telemetry.checks_succeeded}/${data.telemetry.checks_attempted}`;
 
     if (data.errors.length > 0) {
-      showAlert(
-        `Scan ${data.summary.status}: ${data.errors.length} check error(s) — ${data.errors[0].endpoint}: ${data.errors[0].message}`
-      );
+      const firstErr = `${data.errors[0].endpoint}: ${data.errors[0].message}`;
+      showAlert(`Scan ${data.summary.status}: ${data.errors.length} check error(s) \u2014 ${firstErr}`);
+      setSpecStatus("error", summarizeStatusError(firstErr));
+    } else {
+      const count = data.endpoints.length;
+      setSpecStatus("ok", `Parsed \u00b7 ${count} endpoint${count === 1 ? "" : "s"}`);
     }
 
     for (const expBtn of document.querySelectorAll("[data-export]")) {
@@ -493,6 +968,7 @@ async function runAudit() {
     await loadPreview();
   } catch (err) {
     showAlert(err.message);
+    setSpecStatus("error", summarizeStatusError(err.message));
   } finally {
     btn.disabled = false;
     btnLabel.textContent = "Run security audit";
@@ -501,6 +977,7 @@ async function runAudit() {
 
 async function loadDemoPreset() {
   showAlert("");
+  closeTargetMenu();
   const data = await apiJson("/api/presets/vuln-api");
   $("spec-filename").textContent = data.spec_filename;
   $("spec-filename").title = data.spec_filename;
@@ -510,6 +987,8 @@ async function loadDemoPreset() {
 }
 
 async function init() {
+  state.recentTargets = loadRecentTargets();
+  setSpecStatus("neutral", "No spec loaded");
   try {
     state.meta = await apiJson("/api/meta");
     $("app-version").textContent = `v${state.meta.version}`;
@@ -524,11 +1003,109 @@ async function init() {
   updateGuardPills();
 }
 
+function decimalPlaces(value) {
+  const match = String(value || "").match(/\.(\d+)/);
+  return match ? match[1].length : 0;
+}
+
+function stepNumberInput(btn) {
+  const targetId = btn.dataset.stepTarget;
+  const dir = Number(btn.dataset.stepDir || "0");
+  const input = $(targetId);
+  if (!input || !dir) return;
+
+  const step = input.step && input.step !== "any" ? Number(input.step) : 1;
+  const min = input.min !== "" ? Number(input.min) : -Infinity;
+  const max = input.max !== "" ? Number(input.max) : Infinity;
+
+  const raw = input.value.trim();
+  const parsed = raw === "" ? NaN : Number(raw);
+  const fallback = input.defaultValue !== "" ? Number(input.defaultValue) : (Number.isFinite(min) ? min : 0);
+  const base = Number.isFinite(parsed) ? parsed : fallback;
+
+  const precision = Math.max(decimalPlaces(input.step), decimalPlaces(input.min), decimalPlaces(raw || input.defaultValue));
+  const factor = 10 ** precision;
+  const stepped = Math.round((base + dir * step) * factor) / factor;
+  const clamped = Math.min(max, Math.max(min, stepped));
+
+  input.value = precision > 0 ? clamped.toFixed(precision) : String(clamped);
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+document.querySelectorAll("[data-step-target]").forEach((btn) => {
+  btn.addEventListener("click", () => stepNumberInput(btn));
+});
+
 $("allow-remote").addEventListener("change", updateGuardPills);
 $("allow-state").addEventListener("change", updateGuardPills);
 $("rate-burst").addEventListener("input", updateGuardPills);
 $("btn-demo").addEventListener("click", () => loadDemoPreset().catch((e) => showAlert(e.message)));
 $("btn-inspect").addEventListener("click", () => inspectCurrentSpec().catch((e) => showAlert(e.message)));
+$("btn-edit-spec").addEventListener("click", openSpecModal);
+$("btn-spec-cancel").addEventListener("click", () => closeSpecModal({ restore: true }));
+$("btn-spec-close").addEventListener("click", () => closeSpecModal({ restore: true }));
+$("btn-spec-save").addEventListener("click", saveSpecModal);
+$("spec-modal").addEventListener("cancel", (ev) => {
+  ev.preventDefault();
+  closeSpecModal({ restore: true });
+});
+$("spec-modal").addEventListener("click", (ev) => {
+  if (ev.target === $("spec-modal")) closeSpecModal({ restore: true });
+});
+
+$("btn-target-toggle").addEventListener("mousedown", (ev) => ev.preventDefault());
+$("btn-target-toggle").addEventListener("click", () => {
+  if (state.comboboxOpen) closeTargetMenu();
+  else openTargetMenu({ filter: false });
+  $("target-url").focus();
+});
+$("target-url").addEventListener("input", () => openTargetMenu({ filter: true }));
+$("target-url").addEventListener("keydown", (ev) => {
+  if (ev.key === "ArrowDown") {
+    ev.preventDefault();
+    if (!state.comboboxOpen) {
+      openTargetMenu({ filter: false });
+    } else if (state.comboboxOptions.length > 0) {
+      state.comboboxActiveIdx = (state.comboboxActiveIdx + 1) % state.comboboxOptions.length;
+      updateComboboxHighlight();
+    }
+  } else if (ev.key === "ArrowUp") {
+    ev.preventDefault();
+    if (!state.comboboxOpen) {
+      openTargetMenu({ filter: false });
+      if (state.comboboxOptions.length > 0) {
+        state.comboboxActiveIdx = state.comboboxOptions.length - 1;
+        updateComboboxHighlight();
+      }
+    } else if (state.comboboxOptions.length > 0) {
+      state.comboboxActiveIdx =
+        (state.comboboxActiveIdx - 1 + state.comboboxOptions.length) % state.comboboxOptions.length;
+      updateComboboxHighlight();
+    }
+  } else if (ev.key === "Enter") {
+    if (
+      state.comboboxOpen &&
+      state.comboboxActiveIdx >= 0 &&
+      state.comboboxActiveIdx < state.comboboxOptions.length
+    ) {
+      ev.preventDefault();
+      selectTargetOption(state.comboboxOptions[state.comboboxActiveIdx].value);
+    }
+  } else if (ev.key === "Escape") {
+    if (state.comboboxOpen) {
+      ev.preventDefault();
+      closeTargetMenu();
+    }
+  } else if (ev.key === "Tab") {
+    closeTargetMenu();
+  }
+});
+document.addEventListener("pointerdown", (ev) => {
+  if (state.comboboxOpen && !$("target-combobox").contains(ev.target)) {
+    closeTargetMenu();
+  }
+});
+
 $("btn-run").addEventListener("click", runAudit);
 $("btn-add-role").addEventListener("click", () => addRoleRow());
 $("checks-all").addEventListener("click", () => {
@@ -552,6 +1129,7 @@ $("spec-file").addEventListener("change", async (ev) => {
   $("spec-filename").textContent = file.name;
   $("spec-filename").title = file.name;
   $("spec-content").value = await file.text();
+  ev.target.value = "";
   inspectCurrentSpec().catch((e) => showAlert(e.message));
 });
 
@@ -610,4 +1188,5 @@ document.querySelectorAll("[data-export]").forEach((btn) => {
   });
 });
 
+initResizers();
 init();

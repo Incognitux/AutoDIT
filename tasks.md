@@ -13,10 +13,11 @@
 | **OpenAPI / GraphQL Ingestion** | Done | `src/autodit/ingestion/parser.py` parses & validates OpenAPI 3.x; `src/autodit/ingestion/graphql.py` provides GraphQL foundation-only scaffolding |
 | **Scanner Engine** | Done | `src/autodit/scanner/engine.py`, `base_check.py`, `http_client.py` (timeout, localhost/scheme/redirect guard, redaction) |
 | **Checks** | Done | `AUTH-001`, `DATA-001`, `RATE-001`, `CORS-001`, `HEADERS-001`, `INPUT-001` |
-| **Reporting** | Done | `src/autodit/reporting/prioritizer.py` & `renderers.py` (deterministic JSON, Markdown, and SARIF) |
-| **CLI** | Done | `src/autodit/cli.py` wired to `parse_openapi_spec` -> `run_scan` -> `prioritize_findings` -> `render_json`/`render_markdown`/`render_sarif`, with `--fail-on`, `--allow-remote`, `--allow-state-changing`, `--rate-burst`, role flags, and `--include-timestamp` |
-| **Test Suite** | Passing (119 tests) | `119 passed` via `.venv/bin/pytest` (unit + live `vuln_api` integration, multi-role, SARIF, GraphQL, and determinism tests) |
-| **Linter / Typecheck** | Clean | `ruff check .` passes; `ruff format --check .` passes (52 files); `mypy src` passes (`0` errors across 23 source files) |
+| **Reporting** | Done | `src/autodit/reporting/prioritizer.py`, `renderers.py`, `html_renderer.py`, `pdf_renderer.py` (deterministic JSON, Markdown, SARIF v2.1.0, HTML, and PDF 1.4) |
+| **CLI** | Done | `src/autodit/cli.py` wired to `parse_openapi_spec` -> `execute_scan` -> `prioritize_findings` -> `render_*`, plus `autodit ui` web console |
+| **Web Console (UI)** | Done | `src/autodit/ui/` (localhost-guarded FastAPI server + offline dark console with `P3-1`..`P3-6` UX polish) |
+| **Test Suite** | Passing (125 tests) | `125 passed` via `.venv/Scripts/pytest.exe` (unit + live `vuln_api` integration, UI/export, multi-role, SARIF, GraphQL, and determinism tests) |
+| **Linter / Typecheck** | Clean | `ruff check .` passes; `ruff format --check .` passes (58 files); `mypy src` passes (`0` errors across 28 source files) |
 
 ---
 
@@ -151,37 +152,37 @@
 ## Priority 3 — Web Console Polish (UI/UX)
 
 ### `[P3-1]` Style number input spinners (increase/decrease arrows)
-- **Status**: `[ ]` Todo
-- **Files**: `src/autodit/ui/static/styles.css`
+- **Status**: `[x]` Done
+- **Files**: `src/autodit/ui/static/index.html`, `src/autodit/ui/static/styles.css`, `src/autodit/ui/static/app.js`
 - **Scope**: The native `<input type="number">` spinners look inconsistent/ugly across browsers. Add custom styling to hide native spinners and optionally add custom +/- buttons, or at minimum style them consistently.
 - **Acceptance Criteria**: Number inputs (rate burst, timeout) have clean, consistent appearance without native browser spinners.
 
 ### `[P3-2]` Fix multi-role token input overflow
-- **Status**: `[ ]` Todo
+- **Status**: `[x]` Done
 - **Files**: `src/autodit/ui/static/styles.css`, `src/autodit/ui/static/app.js`
 - **Scope**: The `.role-row` grid layout (`grid-template-columns: 1fr 84px 1fr 28px`) causes the token input to overflow the sidebar on narrower widths. Make the row responsive — allow wrapping or use flex with min-widths so inputs don't overflow.
 - **Acceptance Criteria**: Role rows render cleanly at minimum sidebar width (≈300px) without horizontal scroll or clipped inputs.
 
 ### `[P3-3]` Add resizable panes (sidebar & detail pane)
-- **Status**: `[ ]` Todo
+- **Status**: `[x]` Done
 - **Files**: `src/autodit/ui/static/index.html`, `src/autodit/ui/static/styles.css`, `src/autodit/ui/static/app.js`
 - **Scope**: Add drag handles between sidebar/main and between findings table/detail pane. Use CSS `resize` or a JS drag handler with `grid-template-columns` / `grid-template-rows` adjustment. Persist sizes in `localStorage`.
 - **Acceptance Criteria**: User can drag to resize sidebar and detail pane; sizes persist across reloads.
 
 ### `[P3-4]` Improve Target & Spec section UX
-- **Status**: `[ ]` Todo
+- **Status**: `[x]` Done
 - **Files**: `src/autodit/ui/static/index.html`, `src/autodit/ui/static/styles.css`, `src/autodit/ui/static/app.js`
 - **Scope**: The current section feels basic. Add visual grouping, better labels, and inline validation feedback (e.g., green check when spec parses, red when target unreachable). Consider a compact "card" style.
 - **Acceptance Criteria**: Section looks polished with clear visual hierarchy and immediate feedback.
 
 ### `[P3-5]` Replace spec textarea with edit-in-modal button
-- **Status**: `[ ]` Todo
+- **Status**: `[x]` Done
 - **Files**: `src/autodit/ui/static/index.html`, `src/autodit/ui/static/styles.css`, `src/autodit/ui/static/app.js`
 - **Scope**: Remove the always-visible `<textarea id="spec-content">`. Add an "Edit spec" button that opens a modal with a full-screen editor (CodeMirror/Monaco or native `<textarea>` with monospace font). On save, update the hidden spec content and re-parse.
 - **Acceptance Criteria**: Spec content is not visible by default; "Edit spec" opens a modal editor; saving updates the internal state and triggers re-parse.
 
 ### `[P3-6]` Make target base URL a combobox (dropdown + typable)
-- **Status**: `[ ]` Todo
+- **Status**: `[x]` Done
 - **Files**: `src/autodit/ui/static/index.html`, `src/autodit/ui/static/styles.css`, `src/autodit/ui/static/app.js`
 - **Scope**: Replace `<input id="target-url" type="url">` with a `<datalist>`-backed combobox or a custom dropdown. Pre-populate with common localhost ports (5050, 8000, 3000, 8080) and the current value. Allow free typing for arbitrary URLs.
 - **Acceptance Criteria**: User can select from dropdown or type custom URL; recent/preset targets appear as suggestions.

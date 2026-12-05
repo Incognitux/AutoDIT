@@ -38,34 +38,53 @@
   </header>
 
   <div class="layout">
-    <aside class="sidebar">
+    <aside id="sidebar-pane" class="sidebar">
       <div class="sidebar-scroll">
         <section class="side-section">
           <div class="section-head">
             <h2>Target &amp; spec</h2>
             <button type="button" id="btn-demo" class="btn btn-xs">Load vuln_api</button>
           </div>
-          <label class="field">
-            <span>Target base URL</span>
-            <input id="target-url" type="url" value="http://127.0.0.1:5050" spellcheck="false">
-          </label>
-          <div class="row-actions">
-            <label class="btn btn-sm file-btn">
-              <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-                <polyline points="17 8 12 3 7 8"/>
-                <line x1="12" y1="3" x2="12" y2="15"/>
-              </svg>
-              Upload
-              <input id="spec-file" type="file" accept=".yaml,.yml,.json" hidden>
-            </label>
-            <button type="button" id="btn-inspect" class="btn btn-sm">Inspect</button>
-            <span id="spec-filename" class="mono muted truncate" title="openapi.yaml">openapi.yaml</span>
+          <div class="target-spec-card">
+            <div class="field">
+              <label for="target-url">Target base URL</label>
+              <div class="combobox" id="target-combobox">
+                <input id="target-url" type="url" value="http://127.0.0.1:5050" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="target-url-menu" autocomplete="off">
+                <button type="button" id="btn-target-toggle" class="combobox-toggle" aria-label="Show target URL presets" aria-expanded="false" aria-controls="target-url-menu">
+                  <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="6 9 12 15 18 9"/>
+                  </svg>
+                </button>
+                <ul id="target-url-menu" class="combobox-menu hidden" role="listbox" aria-label="Target URL presets"></ul>
+              </div>
+            </div>
+
+            <div class="spec-block">
+              <span class="spec-block-label">OpenAPI 3.x spec</span>
+              <div class="spec-summary-card">
+                <div class="spec-summary-top">
+                  <span id="spec-filename" class="mono truncate" title="openapi.yaml">openapi.yaml</span>
+                </div>
+                <div id="spec-status" class="spec-status" role="status" aria-live="polite">
+                  <span class="spec-status-dot" aria-hidden="true"></span>
+                  <span class="spec-status-text">No spec loaded</span>
+                </div>
+                <div class="spec-actions">
+                  <button type="button" id="btn-edit-spec" class="btn btn-sm">Edit spec</button>
+                  <label class="btn btn-sm file-btn">
+                    <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                      <polyline points="17 8 12 3 7 8"/>
+                      <line x1="12" y1="3" x2="12" y2="15"/>
+                    </svg>
+                    Upload
+                    <input id="spec-file" type="file" accept=".yaml,.yml,.json" hidden>
+                  </label>
+                  <button type="button" id="btn-inspect" class="btn btn-sm">Inspect</button>
+                </div>
+              </div>
+            </div>
           </div>
-          <label class="field">
-            <span>OpenAPI 3.x spec (YAML or JSON)</span>
-            <textarea id="spec-content" rows="7" spellcheck="false" placeholder="Paste OpenAPI YAML or JSON"></textarea>
-          </label>
         </section>
 
         <details class="advanced-panel">
@@ -82,14 +101,22 @@
                 <h2>Execution controls</h2>
               </div>
               <div class="grid-2">
-                <label class="field">
-                  <span>Rate burst (1–50)</span>
-                  <input id="rate-burst" type="number" min="1" max="50" value="50">
-                </label>
-                <label class="field">
-                  <span>Timeout (s)</span>
-                  <input id="req-timeout" type="number" min="0.2" max="30" step="0.5" value="5.0">
-                </label>
+                <div class="field">
+                  <label for="rate-burst">Rate burst (1–50)</label>
+                  <div class="number-control">
+                    <button type="button" class="number-step" data-step-target="rate-burst" data-step-dir="-1" aria-label="Decrease rate burst">&minus;</button>
+                    <input id="rate-burst" type="number" min="1" max="50" step="1" value="50">
+                    <button type="button" class="number-step" data-step-target="rate-burst" data-step-dir="1" aria-label="Increase rate burst">+</button>
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="req-timeout">Timeout (s)</label>
+                  <div class="number-control">
+                    <button type="button" class="number-step" data-step-target="req-timeout" data-step-dir="-1" aria-label="Decrease timeout">&minus;</button>
+                    <input id="req-timeout" type="number" min="0.2" max="30" step="0.5" value="5.0">
+                    <button type="button" class="number-step" data-step-target="req-timeout" data-step-dir="1" aria-label="Increase timeout">+</button>
+                  </div>
+                </div>
               </div>
               <div class="toggle-group">
                 <label class="check-row">
@@ -144,6 +171,8 @@
         </button>
       </div>
     </aside>
+
+    <div id="resizer-sidebar" class="resizer" role="separator" aria-orientation="vertical" aria-label="Resize sidebar" aria-controls="sidebar-pane" aria-valuemin="280" aria-valuemax="540" aria-valuenow="340" tabindex="0"></div>
 
     <main class="workspace">
       <div id="alert-box" class="alert hidden" role="alert"></div>
@@ -235,6 +264,7 @@
               <tbody id="findings-body"></tbody>
             </table>
           </div>
+          <div id="resizer-detail" class="resizer" role="separator" aria-orientation="vertical" aria-label="Resize findings split" aria-controls="finding-detail" aria-valuemin="30" aria-valuemax="70" aria-valuenow="54" tabindex="0"></div>
           <div id="finding-detail" class="detail-pane">
             <div class="empty-note">Select a finding to inspect redacted HTTP evidence and remediation</div>
           </div>
@@ -278,6 +308,34 @@
       </section>
     </main>
   </div>
+
+  <dialog id="spec-modal" class="spec-modal" aria-labelledby="spec-modal-title">
+    <div class="spec-modal-shell">
+      <header class="spec-modal-head">
+        <div class="spec-modal-title-group">
+          <h2 id="spec-modal-title">OpenAPI 3.x specification</h2>
+          <span id="modal-spec-filename" class="mono muted spec-modal-file">openapi.yaml</span>
+        </div>
+        <button type="button" id="btn-spec-close" class="btn btn-icon" aria-label="Close editor">
+          <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"/>
+            <line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </header>
+      <div id="spec-modal-error" class="alert spec-modal-error hidden" role="alert"></div>
+      <div class="spec-modal-body">
+        <textarea id="spec-content" class="spec-editor" spellcheck="false" aria-label="OpenAPI 3.x specification" placeholder="Paste OpenAPI YAML or JSON"></textarea>
+      </div>
+      <footer class="spec-modal-foot">
+        <span class="muted spec-modal-hint">YAML or JSON · Parsed locally before scanning</span>
+        <div class="spec-modal-actions">
+          <button type="button" id="btn-spec-cancel" class="btn btn-sm">Cancel</button>
+          <button type="button" id="btn-spec-save" class="btn btn-sm btn-primary btn-inline">Save &amp; inspect</button>
+        </div>
+      </footer>
+    </div>
+  </dialog>
 
   <script src="/static/app.js"></script>
 </body>

@@ -50,6 +50,9 @@ run*.json
 node_modules/
 package.json
 package-lock.json
+playwright-report/
+test-results/
+debug.log
 unslop/
 unslop-story/
 

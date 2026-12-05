@@ -98,7 +98,7 @@ autodit/
 │           ├── __init__.py
 │           ├── schemas.py      # Request models & upload validation
 │           ├── server.py       # Localhost-guarded FastAPI app & multi-format exports
-│           └── static/         # Dark UI frontend (index.html, styles.css, app.js)
+│           └── static/         # Offline dark UI (modal spec editor, URL combobox, resizable panes)
 ├── vuln_api/                   # Isolated test target (never packaged into distribution)
 │   ├── __init__.py
 │   ├── __main__.py             # python -m vuln_api (launches uvicorn on :5050)
@@ -191,7 +191,7 @@ The prioritizer groups findings by endpoint, upgrades individual severity where 
 - **SARIF Renderer (`render_sarif`)**: Emits deterministic SARIF v2.1.0 JSON for GitHub Code Scanning and CI security annotations.
 - **HTML Renderer (`render_html`)**: Emits a self-contained, print-ready HTML report with a proportional severity distribution bar, structured HTTP wire-trace evidence blocks, and strict `html.escape` XSS protection.
 - **PDF Renderer (`render_pdf`)**: Zero-dependency deterministic PDF 1.4 generator with Type1 fonts, multi-page pagination, proportional severity bar, and wire-trace evidence cards.
-- **Local Security Console (`autodit ui`)**: Offline, localhost-bound (`127.0.0.1` / `localhost` / `::1`) FastAPI workspace with `Host` and `Origin` CSRF guards, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Content-Security-Policy`, `Cache-Control: no-store` on `/api/*`, live OpenAPI inspection, interactive finding triage, and one-click PDF/MD/JSON/SARIF/HTML downloads.
+- **Local Security Console (`autodit ui`)**: Offline, localhost-bound (`127.0.0.1` / `localhost` / `::1`) FastAPI workspace with `Host` and `Origin` CSRF guards, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Content-Security-Policy`, `Cache-Control: no-store` on `/api/*`, modal OpenAPI spec editor, target URL combobox, number steppers, responsive multi-role tokens, `localStorage`-persisted resizable panes, interactive finding triage, and one-click PDF/MD/JSON/SARIF/HTML downloads.
 
 ---
 

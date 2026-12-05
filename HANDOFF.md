@@ -22,6 +22,20 @@ Use this file to coordinate work across multiple AI agents or sessions without s
 
 ## Handoff Notes
 
+### 2026-12-05 — Completed `P3-1`..`P3-6` (Web Console UI/UX Polish via Gravitas Multi-Agent Waves)
+- **Completed**:
+  - **`[P3-1]` Number Steppers (`src/autodit/ui/static/{index.html,styles.css,app.js}`)**: Hidden native browser number spinners; added accessible `-`/`+` `.number-control` steppers for `#rate-burst` and `#req-timeout` with precision-safe float stepping and live `input` dispatch to `#guard-burst`.
+  - **`[P3-2]` Multi-Role Row Overflow (`src/autodit/ui/static/{styles.css,app.js}`)**: Converted `.role-row` to a 2-row compact card layout with `min-width: 0` on inputs/selects and preserved `collectRoles()` ordering so rows never clip or scroll horizontally at `300px` sidebar width.
+  - **`[P3-3]` Resizable Panes (`src/autodit/ui/static/{index.html,styles.css,app.js}`)**: Added accessible `#resizer-sidebar` and `#resizer-detail` drag handles (`role="separator"`, `requestAnimationFrame`-throttled pointer drag, `ArrowLeft`/`ArrowRight`/`Home` keyboard support, double-click reset) persisting `--sidebar-width` (`280–540px`) and `--findings-split` (`30–70%`) in `localStorage`.
+  - **`[P3-4]` Target & Spec UX (`src/autodit/ui/static/{index.html,styles.css,app.js}`)**: Grouped Target & Spec inside `.target-spec-card` with `.spec-summary-card` and `#spec-status` live parse/error feedback, plus fixed `#kpi-status` `.metric-val` / `.status-*` styling.
+  - **`[P3-5]` Modal Spec Editor (`src/autodit/ui/static/{index.html,styles.css,app.js}`)**: Replaced the inline sidebar `<textarea>` with `#btn-edit-spec` opening `<dialog id="spec-modal">` containing `#spec-content`, inline `#spec-modal-error`, Escape/Cancel draft restoration, and Save & inspect re-parsing (strictly offline, zero external CDNs).
+  - **`[P3-6]` Target URL Combobox (`src/autodit/ui/static/{index.html,styles.css,app.js}`)**: Replaced bare `#target-url` with an accessible custom dark-themed combobox (`#target-combobox`, `#btn-target-toggle`, `#target-url-menu`) pre-populated with local ports (`5050`, `localhost:5050`, `8000`, `3000`, `8080`) plus `localStorage` recent targets and keyboard navigation.
+- **Checks observed**:
+  - `D:\AutoDIT\.venv\Scripts\python.exe .agents/skills/gravitas/scripts/verify.py --lang python --cmd "pytest -q"`: **125 passed** (`VERDICT: PASS`).
+  - `D:\AutoDIT\.venv\Scripts\ruff.exe check .` & `format --check .`: **All checks passed**; **58 files already formatted**.
+  - `D:\AutoDIT\.venv\Scripts\mypy.exe src`: **Success: no issues found in 28 source files**.
+  - `node --check src/autodit/ui/static/app.js` & live headless Chromium Playwright verification (`verify_p3_ui.mjs`): **PASS** (`0` console errors, `0` page errors, `0` CSP violations).
+
 ### 2026-12-04 — Merged `review-hardening-checks-sarif` into `master` (`FUT-1`–`FUT-3` Done)
 - **Completed**:
   - Merged `review-hardening-checks-sarif` into `master` (`f07aeb3`) while preserving `CLAUDE.md`, `HANDOFF.md`, and `tasks.md` and resolving additive conflicts in `.gitignore`, `tests/test_fingerprints.py`, `tests/test_prioritizer.py`, and `tests/test_roles.py`.
