@@ -73,6 +73,7 @@ class ScanError:
 class ScanResult:
     findings: list[Finding] = field(default_factory=list)
     errors: list[ScanError] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
     checks_attempted: int = 0
     checks_succeeded: int = 0
 

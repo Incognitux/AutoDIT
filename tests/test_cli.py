@@ -357,3 +357,24 @@ def test_cli_scan_html_and_pdf_export_and_ui_validation(tmp_path: Path) -> None:
     ui_remote_host = runner.invoke(cli, ["ui", "--host", "0.0.0.0", "--no-browser"])
     assert ui_remote_host.exit_code != 0
     assert "Refusing to bind" in ui_remote_host.output
+
+
+def test_cli_scan_prints_spec_mismatch_warning_to_stderr(tmp_path: Path) -> None:
+    spec = _sample_spec(tmp_path)
+    runner = CliRunner()
+
+    warning_result = ScanResult(
+        findings=[],
+        warnings=[
+            "Loaded OpenAPI spec does not match target: all probed endpoints returned HTTP 404."
+        ],
+    )
+    with patch("autodit.cli.execute_scan", return_value=warning_result):
+        result = runner.invoke(
+            cli,
+            ["scan", str(spec), "--target", "http://127.0.0.1:5050", "--format", "json"],
+        )
+
+    assert result.exit_code == 0
+    assert "Warning: Loaded OpenAPI spec does not match target" in result.stderr
+    assert json.loads(result.stdout)["findings"] == []

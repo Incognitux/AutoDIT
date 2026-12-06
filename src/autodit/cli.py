@@ -166,6 +166,8 @@ def scan(
 
     scan_result = execute_scan(endpoints, config)
     findings = prioritize_findings(scan_result.findings)
+    for warning in scan_result.warnings:
+        click.echo(f"Warning: {warning}", err=True)
 
     fmt = report_format.lower()
     if fmt == "pdf" and output is None:

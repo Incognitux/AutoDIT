@@ -26,6 +26,7 @@ def execute_scan(endpoints: list[Endpoint], config: ScanConfig) -> ScanResult:
     # Sort endpoints deterministically by path and HTTP method
     sorted_endpoints = sorted(endpoints, key=lambda ep: (ep.path, ep.method))
 
+    warnings: list[str] = []
     with SafeHttpClient(allow_remote=config.allow_remote, timeout=config.timeout) as client:
         for endpoint in sorted_endpoints:
             if (
@@ -56,9 +57,15 @@ def execute_scan(endpoints: list[Endpoint], config: ScanConfig) -> ScanResult:
                     checks_succeeded += 1
                     all_findings.extend(findings)
 
+        if client.observed_statuses and all(code == 404 for code in client.observed_statuses):
+            warnings.append(
+                "Loaded OpenAPI spec does not match target: all probed endpoints returned HTTP 404."
+            )
+
     return ScanResult(
         findings=sorted(all_findings, key=lambda f: (f.endpoint, f.check_id, f.title)),
         errors=sorted(all_errors, key=lambda e: (e.endpoint, e.check_id, e.message)),
+        warnings=warnings,
         checks_attempted=checks_attempted,
         checks_succeeded=checks_succeeded,
     )

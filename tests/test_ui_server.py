@@ -212,3 +212,73 @@ def test_ui_live_scan_high_control_filtering_and_multiformat_exports(
             client.get(f"{ui_base_url}/api/export/nonexistent?fmt=pdf", timeout=2.0).status_code
             == 404
         )
+
+
+def test_ui_target_probe_and_spec_metadata(ui_base_url: str, vuln_api_url: str) -> None:
+    with _session() as client:
+        ext_probe = client.get(
+            f"{ui_base_url}/api/targets/probe",
+            params={"target": "https://example.com"},
+            timeout=2.0,
+        )
+        assert ext_probe.status_code == 400
+
+        probe_resp = client.get(
+            f"{ui_base_url}/api/targets/probe",
+            params={"target": vuln_api_url},
+            timeout=5.0,
+        )
+        assert probe_resp.status_code == 200
+        targets = probe_resp.json()["targets"]
+        matched = [t for t in targets if t["url"] == vuln_api_url.rstrip("/")]
+        assert len(matched) == 1
+        assert matched[0]["live"] is True
+        assert "AutoDIT" in matched[0]["name"]
+
+        preset = client.get(f"{ui_base_url}/api/presets/vuln-api", timeout=2.0).json()
+        assert "AutoDIT" in preset["api_title"]
+        assert isinstance(preset["servers"], list)
+
+        inspect_resp = client.post(
+            f"{ui_base_url}/api/inspect-spec",
+            json={
+                "spec_content": (
+                    "openapi: 3.0.3\n"
+                    "info:\n  title: VAmPI\n  version: 1.0.0\n"
+                    "servers:\n  - url: http://127.0.0.1:5000\n"
+                    "paths:\n  /me:\n    get:\n      responses:\n        '200':\n          description: OK\n"
+                ),
+                "spec_filename": "vampi.yaml",
+            },
+            timeout=2.0,
+        )
+        assert inspect_resp.status_code == 200
+        inspect_data = inspect_resp.json()
+        assert inspect_data["api_title"] == "VAmPI"
+        assert inspect_data["servers"] == ["http://127.0.0.1:5000"]
+
+        js_text = client.get(f"{ui_base_url}/static/app.js", timeout=2.0).text
+        assert "/api/targets/probe" in js_text
+        assert "combobox-opt-name" in js_text
+
+        mismatch_resp = client.post(
+            f"{ui_base_url}/api/scan",
+            json={
+                "spec_content": (
+                    "openapi: 3.0.3\n"
+                    "info:\n  title: Unrelated API\n  version: 1.0.0\n"
+                    "paths:\n"
+                    "  /nonexistent/route/one:\n    get:\n      responses:\n        '200':\n          description: OK\n"
+                    "  /nonexistent/route/two:\n    get:\n      responses:\n        '200':\n          description: OK\n"
+                ),
+                "spec_filename": "unrelated.yaml",
+                "target_url": vuln_api_url,
+                "rate_burst": 2,
+            },
+            timeout=5.0,
+        )
+        assert mismatch_resp.status_code == 200
+        mismatch_data = mismatch_resp.json()
+        assert any(
+            "Loaded OpenAPI spec does not match target" in w for w in mismatch_data["warnings"]
+        )

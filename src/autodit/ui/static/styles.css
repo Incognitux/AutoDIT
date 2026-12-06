@@ -353,6 +353,22 @@ tr[tabindex]:focus-visible {
   color: var(--accent-ink);
 }
 
+.combobox-opt-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+
+.combobox-live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--pass);
+  flex-shrink: 0;
+}
+
 .combobox-opt-url {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -360,11 +376,32 @@ tr[tabindex]:focus-visible {
   min-width: 0;
 }
 
+.combobox-opt-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  max-width: 46%;
+}
+
+.combobox-opt-name {
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .combobox-opt-badge {
   font-size: 10px;
   line-height: 14px;
   color: var(--muted);
   flex-shrink: 0;
+}
+
+.combobox-opt-badge.live {
+  color: var(--pass);
 }
 
 /* Collapsible advanced options */
@@ -691,6 +728,11 @@ body.is-resizing {
   padding: 10px 14px;
   font-size: 13px;
   line-height: 20px;
+}
+
+.alert-warn {
+  background: var(--med-bg);
+  border-color: rgba(212, 167, 44, 0.35);
 }
 
 /* Unified Summary Strip */

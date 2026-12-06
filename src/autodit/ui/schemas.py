@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+import yaml
 from fastapi import HTTPException
 from pydantic import BaseModel, Field
 
@@ -107,6 +108,36 @@ def serialize_finding(f: Finding) -> dict[str, Any]:
         },
         "remediation": f.remediation,
     }
+
+
+def extract_spec_metadata(spec_content: str) -> tuple[str, list[str]]:
+    """Extract OpenAPI info.title and servers[].url from YAML/JSON content."""
+    try:
+        raw = yaml.safe_load(spec_content)
+    except yaml.YAMLError:
+        return "", []
+    if not isinstance(raw, dict):
+        return "", []
+
+    info = raw.get("info")
+    api_title = ""
+    if isinstance(info, dict):
+        raw_title = info.get("title")
+        if isinstance(raw_title, str):
+            api_title = raw_title.strip()
+
+    servers: list[str] = []
+    raw_servers = raw.get("servers")
+    if isinstance(raw_servers, list):
+        for entry in raw_servers:
+            if not isinstance(entry, dict):
+                continue
+            url = entry.get("url")
+            if isinstance(url, str):
+                cleaned = url.strip().rstrip("/")
+                if cleaned and cleaned not in servers:
+                    servers.append(cleaned)
+    return api_title, servers
 
 
 def find_demo_spec() -> Path | None:

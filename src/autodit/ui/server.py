@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import secrets
 import threading
 import time
@@ -13,6 +14,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 import anyio.to_thread
+import requests
 import uvicorn
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response
@@ -38,11 +40,76 @@ from autodit.ui.schemas import (
     InspectSpecRequest,
     ScanRequest,
     StoredReport,
+    extract_spec_metadata,
     find_demo_spec,
     parse_spec_content,
     serialize_endpoint,
     serialize_finding,
 )
+
+_DEFAULT_PROBE_TARGETS = (
+    "http://127.0.0.1:5050",
+    "http://127.0.0.1:5000",
+    "http://127.0.0.1:8000",
+    "http://127.0.0.1:8080",
+    "http://127.0.0.1:3000",
+)
+_HTML_TITLE_RE = re.compile(r"<title[^>]*>([^<]+)</title>", re.IGNORECASE)
+
+
+def _detect_api_name(session: requests.Session, base_url: str, timeout: float = 0.2) -> str | None:
+    """Probe loopback target for OpenAPI title or root service name; return None if unreachable."""
+    clean_base = base_url.rstrip("/")
+    try:
+        spec_resp = session.get(f"{clean_base}/openapi.json", timeout=timeout)
+        if spec_resp.status_code == 200:
+            payload = spec_resp.json()
+            if isinstance(payload, dict):
+                info = payload.get("info")
+                if isinstance(info, dict) and isinstance(info.get("title"), str):
+                    title = info["title"].strip()
+                    if title:
+                        return title
+    except (requests.RequestException, ValueError):
+        pass
+
+    try:
+        root_resp = session.get(f"{clean_base}/", timeout=timeout)
+    except requests.RequestException:
+        return None
+
+    try:
+        body = root_resp.json()
+        if isinstance(body, dict):
+            for key in ("title", "name", "service", "app", "message"):
+                val = body.get(key)
+                if isinstance(val, str) and val.strip():
+                    return val.strip()[:48]
+    except ValueError:
+        match = _HTML_TITLE_RE.search(root_resp.text[:1024])
+        if match:
+            return match.group(1).strip()[:48]
+
+    return ""
+
+
+def probe_local_targets(extra_target: str | None = None) -> list[dict[str, Any]]:
+    """Probe common local loopback ports (and optional extra local target) for live APIs."""
+    candidates: list[str] = list(_DEFAULT_PROBE_TARGETS)
+    if extra_target:
+        cleaned = extra_target.strip().rstrip("/")
+        if cleaned and cleaned not in candidates:
+            candidates.insert(0, cleaned)
+
+    results: list[dict[str, Any]] = []
+    with requests.Session() as session:
+        session.trust_env = False
+        for url in candidates:
+            name = _detect_api_name(session, url)
+            if name is not None:
+                results.append({"url": url, "name": name, "live": True})
+    return results
+
 
 _MAX_CACHED_SCANS = 8
 _ALLOWED_UI_HOSTS = {"127.0.0.1", "localhost", "::1"}
@@ -135,15 +202,34 @@ def create_ui_app() -> FastAPI:
             "default_target": "http://127.0.0.1:5050",
         }
 
+    @app.get("/api/targets/probe")
+    async def probe_targets(target: str | None = Query(default=None)) -> dict[str, Any]:
+        if target is not None and target.strip():
+            try:
+                validate_target_url(target)
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+            if not is_local_or_private_target(target):
+                raise HTTPException(
+                    status_code=400,
+                    detail="Target probe is restricted to localhost and private network addresses.",
+                )
+        discovered = await anyio.to_thread.run_sync(probe_local_targets, target)
+        return {"targets": discovered}
+
     @app.get("/api/presets/vuln-api")
-    def get_vuln_api_preset() -> dict[str, str]:
+    def get_vuln_api_preset() -> dict[str, Any]:
         demo_path = find_demo_spec()
         if demo_path is None:
             raise HTTPException(status_code=404, detail="Bundled vuln_api/openapi.yaml not found.")
+        content = demo_path.read_text(encoding="utf-8")
+        api_title, servers = extract_spec_metadata(content)
         return {
             "spec_filename": "vuln_api/openapi.yaml",
-            "spec_content": demo_path.read_text(encoding="utf-8"),
+            "spec_content": content,
             "target_url": "http://127.0.0.1:5050",
+            "api_title": api_title,
+            "servers": servers,
         }
 
     @app.post("/api/inspect-spec")
@@ -152,8 +238,11 @@ def create_ui_app() -> FastAPI:
         endpoints = await anyio.to_thread.run_sync(
             parse_spec_content, payload.spec_content, payload.spec_filename
         )
+        api_title, servers = extract_spec_metadata(payload.spec_content)
         return {
             "parse_ms": round((time.perf_counter() - t0) * 1000, 2),
+            "api_title": api_title,
+            "servers": servers,
             "endpoints": [serialize_endpoint(ep) for ep in endpoints],
         }
 
@@ -237,8 +326,12 @@ def create_ui_app() -> FastAPI:
             while len(scan_cache) > _MAX_CACHED_SCANS:
                 scan_cache.popitem(last=False)
 
+        api_title, servers = extract_spec_metadata(payload.spec_content)
+
         return {
             "scan_id": scan_id,
+            "api_title": api_title,
+            "servers": servers,
             "summary": {
                 "status": scan_result.status,
                 "total": len(findings),
@@ -256,6 +349,7 @@ def create_ui_app() -> FastAPI:
             },
             "endpoints": [serialize_endpoint(ep) for ep in endpoints],
             "findings": [serialize_finding(f) for f in findings],
+            "warnings": scan_result.warnings,
             "errors": [
                 {"endpoint": err.endpoint, "check_id": err.check_id, "message": err.message}
                 for err in scan_result.errors

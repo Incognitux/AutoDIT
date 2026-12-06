@@ -151,6 +151,7 @@ class SafeHttpClient:
     def __init__(self, allow_remote: bool = False, timeout: float = DEFAULT_TIMEOUT) -> None:
         self.allow_remote = allow_remote
         self.timeout = timeout
+        self.observed_statuses: list[int] = []
         self.session = requests.Session()
         # Prevent ambient HTTP_PROXY/.netrc from redirecting local scans or leaking credentials
         self.session.trust_env = False
@@ -194,10 +195,12 @@ class SafeHttpClient:
                 current_method, current_url, allow_redirects=False, **current_kwargs
             )
             if not follow_redirects or response.status_code not in (301, 302, 303, 307, 308):
+                self.observed_statuses.append(response.status_code)
                 return response
 
             location = response.headers.get("Location")
             if not location:
+                self.observed_statuses.append(response.status_code)
                 return response
 
             next_url = urljoin(current_url, location)
