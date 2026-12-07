@@ -189,6 +189,94 @@
 
 ---
 
+## Priority 4 — Web Console UX Enhancements (Post-P3 Polish)
+
+### `[P4-1]` Keyboard shortcut for "Run Audit" (Cmd/Ctrl+Enter)
+- **Status**: `[ ]` Todo
+- **Files**: `src/autodit/ui/static/app.js`
+- **Scope**: Add global keydown listener for `metaKey/ctrlKey + Enter` to trigger audit when Run button is enabled.
+- **Acceptance Criteria**: Pressing Cmd/Ctrl+Enter runs audit; does nothing if button disabled or modal open.
+
+### `[P4-2]` Persist "Advanced options" panel open/closed state
+- **Status**: `[ ]` Todo
+- **Files**: `src/autodit/ui/static/app.js`, `src/autodit/ui/static/index.html`
+- **Scope**: Store `autodit.ui.advancedOpen` in localStorage; restore on init; update on toggle.
+- **Acceptance Criteria**: Panel state persists across reloads.
+
+### `[P4-3]` Show check descriptions as tooltips on checks list
+- **Status**: `[ ]` Todo
+- **Files**: `src/autodit/ui/static/styles.css`, `src/autodit/ui/static/app.js`
+- **Scope**: Add CSS tooltip on hover of `.check-row` using `title` attribute (already set in `renderChecks`).
+- **Acceptance Criteria**: Hovering a check row shows description tooltip; no JS changes needed if CSS-only.
+
+### `[P4-4]` Copy finding to clipboard button in detail pane
+- **Status**: `[ ]` Todo
+- **Files**: `src/autodit/ui/static/app.js`
+- **Scope**: Add "Copy" button next to check ID in finding detail header; copies full finding JSON.
+- **Acceptance Criteria**: Click copies finding JSON; button shows "Copied" briefly.
+
+### `[P4-5]` Severity filter counts on chips (e.g., "Critical (3)")
+- **Status**: `[ ]` Todo
+- **Files**: `src/autodit/ui/static/app.js`
+- **Scope**: Update `renderFindingsTable` to include counts in severity filter chip labels.
+- **Acceptance Criteria**: Chips show "Critical (3)", "High (5)", etc.; updates on filter/search.
+
+### `[P4-6]` Show total requests sent in KPI strip
+- **Status**: `[ ]` Todo
+- **Files**: `src/autodit/ui/static/app.js`
+- **Scope**: Add "Requests" metric next to Latency using `data.telemetry.requests_sent` (or compute from checks).
+- **Acceptance Criteria**: KPI strip shows "Requests: 47" (or similar) after scan.
+
+### `[P4-7]` Inline validation on target URL (live reachability dot)
+- **Status**: `[ ]` Todo
+- **Files**: `src/autodit/ui/static/app.js`, `src/autodit/ui/static/styles.css`
+- **Scope**: Debounced probe on target URL input; show green/red dot next to input while typing.
+- **Acceptance Criteria**: Green dot when target responds 2xx/3xx; red on error/timeout; no probe on every keystroke.
+
+### `[P4-8]` Empty state illustrations for findings/surface tabs
+- **Status**: `[ ]` Todo
+- **Files**: `src/autodit/ui/static/index.html`, `src/autodit/ui/static/styles.css`, `src/autodit/ui/static/app.js`
+- **Scope**: Add subtle SVG + guidance text when no audit run yet or no findings match filter.
+- **Acceptance Criteria**: Empty states look intentional, not broken.
+
+### `[P4-9]` Focus trap in spec modal (accessibility)
+- **Status**: `[ ]` Todo
+- **Files**: `src/autodit/ui/static/app.js`
+- **Scope**: Trap Tab/Shift+Tab inside modal; Esc closes; restore focus to trigger on close.
+- **Acceptance Criteria**: Keyboard navigation stays in modal; screen readers work correctly.
+
+### `[P4-10]` Dark/Light theme toggle (persist in localStorage)
+- **Status**: `[ ]` Todo
+- **Files**: `src/autodit/ui/static/index.html`, `src/autodit/ui/static/styles.css`, `src/autodit/ui/static/app.js`
+- **Scope**: Add theme toggle in topbar; swap CSS custom properties; persist `autodit.ui.theme`.
+- **Acceptance Criteria**: Toggle switches theme; persists across reloads; respects `prefers-color-scheme` default.
+
+### `[P4-11]` Drag-to-reorder roles in multi-role list
+- **Status**: `[ ]` Todo
+- **Files**: `src/autodit/ui/static/app.js`, `src/autodit/ui/static/styles.css`
+- **Scope**: Add drag handles on `.role-row`; use native HTML5 drag-and-drop or pointer events; update order in `collectRoles()`.
+- **Acceptance Criteria**: Users can drag roles to reorder; order affects BFLA/BOLA test sequence.
+
+### `[P4-12]` Export current filter state as shareable URL
+- **Status**: `[ ]` Todo
+- **Files**: `src/autodit/ui/static/app.js`
+- **Scope**: Add "Share view" button generating URL with `?sev=HIGH&check=AUTH-001&q=/admin` params; restore on load.
+- **Acceptance Criteria**: URL encodes filters; loading URL restores view; works across sessions.
+
+### `[P4-13]` Command palette (Cmd/Ctrl+K) for quick actions
+- **Status**: `[ ]` Todo
+- **Files**: `src/autodit/ui/static/index.html`, `src/autodit/ui/static/styles.css`, `src/autodit/ui/static/app.js`
+- **Scope**: Modal with searchable actions (Run audit, Open spec, Switch tab, Export PDF, etc.); keyboard navigation.
+- **Acceptance Criteria**: Cmd/Ctrl+K opens palette; Enter executes action; Esc closes.
+
+### `[P4-14]` Allow `--host 0.0.0.0` flag for UI server (with warning)
+- **Status**: `[ ]` Todo
+- **Files**: `src/autodit/ui/server.py`, `src/autodit/cli.py`
+- **Scope**: Add `--host` arg to `autodit ui`; default `127.0.0.1`; print warning if `0.0.0.0` used.
+- **Acceptance Criteria**: `autodit ui --host 0.0.0.0 --port 8080` works; shows security warning.
+
+---
+
 ## Standard Verification Commands
 
 Run these before marking any task complete:
