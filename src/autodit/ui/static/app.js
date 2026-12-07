@@ -11,6 +11,7 @@ const RECENT_TARGETS_KEY = "autodit.ui.recentTargets";
 const MAX_RECENT_TARGETS = 8;
 const SIDEBAR_WIDTH_KEY = "autodit.ui.sidebarWidth";
 const SPLIT_RATIO_KEY = "autodit.ui.splitRatio";
+const ADVANCED_PANEL_KEY = "autodit.ui.advancedOpen";
 const DEFAULT_SIDEBAR_WIDTH = 340;
 const MIN_SIDEBAR_WIDTH = 280;
 const MAX_SIDEBAR_WIDTH = 540;
@@ -1093,6 +1094,25 @@ async function init() {
   }
   updateGuardPills();
   initKeyboardShortcuts();
+  initAdvancedPanelPersistence();
+}
+
+function initAdvancedPanelPersistence() {
+  const panel = $("advanced-panel");
+  if (!panel) return;
+  try {
+    const saved = window.localStorage.getItem("autodit.ui.advancedOpen");
+    if (saved === "true") panel.open = true;
+  } catch {
+    // Ignore storage errors (private mode / quota)
+  }
+  panel.addEventListener("toggle", () => {
+    try {
+      window.localStorage.setItem("autodit.ui.advancedOpen", panel.open ? "true" : "false");
+    } catch {
+      // Ignore storage errors (private mode / quota)
+    }
+  });
 }
 
 function decimalPlaces(value) {
