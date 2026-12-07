@@ -1,0 +1,558 @@
+openapi: 3.0.3
+info:
+  title: Hardened E-Commerce API
+  version: 1.0.0
+  description: |
+    Hardened e-commerce API with proper security controls.
+    Designed to produce ZERO AutoDIT findings when scanned.
+
+    Security features implemented:
+    - AUTH-001: Proper authentication & authorization (RBAC, ownership checks)
+    - DATA-001: Schema-compliant responses, no sensitive data exposure
+    - RATE-001: Rate limiting on all endpoints with proper headers
+    - CORS-001: Strict CORS policy (trusted origins only, no wildcard+credentials)
+    - HEADERS-001: Security headers on all responses (nosniff, HSTS, Cache-Control)
+    - INPUT-001: Strict parameter validation (bounded arrays, enums, patterns, max values)
+servers:
+  - url: http://127.0.0.1:6941
+    description: Local hardened e-commerce server
+paths:
+  /api/v1/health:
+    get:
+      summary: Health Check
+      operationId: healthCheck
+      responses:
+        '200':
+          description: Healthy status response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  service:
+                    type: string
+
+  /api/v1/products:
+    get:
+      summary: List Products
+      operationId: listProducts
+      responses:
+        '200':
+          description: Product catalog
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  products:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: integer
+                        name:
+                          type: string
+                        price:
+                          type: number
+                        stock:
+                          type: integer
+
+  /api/v1/products/{product_id}:
+    get:
+      summary: Get Product
+      operationId: getProduct
+      parameters:
+        - name: product_id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Product details
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: integer
+                  name:
+                    type: string
+                  price:
+                    type: number
+                  stock:
+                    type: integer
+        '404':
+          description: Product not found
+
+  /api/v1/products/{product_id}/details:
+    get:
+      summary: Get Product Details
+      operationId: getProductDetails
+      parameters:
+        - name: product_id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Product details (schema-compliant only)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: integer
+                  name:
+                    type: string
+                  price:
+                    type: number
+                  stock:
+                    type: integer
+        '404':
+          description: Product not found
+
+  /api/v1/auth/register:
+    post:
+      summary: User Registration
+      operationId: registerUser
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - username
+                - email
+                - password
+              properties:
+                username:
+                  type: string
+                  minLength: 3
+                  maxLength: 30
+                  pattern: '^[a-zA-Z0-9_]+$'
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+                  format: password
+                  minLength: 8
+                  maxLength: 100
+              # NO redirect_url, callback, next, sql - dangerous parameters removed
+      responses:
+        '200':
+          description: Registration successful
+        '409':
+          description: Registration failed (generic message)
+        '429':
+          description: Too Many Requests
+
+  /api/v1/auth/login:
+    post:
+      summary: User Login
+      operationId: loginUser
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - username
+                - password
+              properties:
+                username:
+                  type: string
+                  minLength: 1
+                  maxLength: 50
+                password:
+                  type: string
+                  format: password
+                  minLength: 1
+                  maxLength: 100
+      responses:
+        '200':
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token:
+                    type: string
+                  user:
+                    type: object
+                    properties:
+                      id:
+                        type: integer
+                      username:
+                        type: string
+                      email:
+                        type: string
+                      role:
+                        type: string
+                      full_name:
+                        type: string
+        '401':
+          description: Invalid credentials
+        '429':
+          description: Too Many Requests
+
+  /api/v1/users/me:
+    get:
+      summary: Get Current User Profile
+      operationId: getMyProfile
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Current user profile (sanitized)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: integer
+                  username:
+                    type: string
+                  email:
+                    type: string
+                  role:
+                    type: string
+                  full_name:
+                    type: string
+        '401':
+          description: Unauthorized
+        '404':
+          description: User not found
+
+  /api/v1/users/{user_id}:
+    get:
+      summary: Get User Profile (Authorized)
+      operationId: getUserProfile
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: User profile (sanitized, owner or admin only)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: integer
+                  username:
+                    type: string
+                  email:
+                    type: string
+                  role:
+                    type: string
+                  full_name:
+                    type: string
+                  # Admin-only fields
+                  created_at:
+                    type: string
+                    format: date-time
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden - insufficient permissions
+        '404':
+          description: User not found
+
+  /api/v1/users/{user_id}/orders:
+    get:
+      summary: Get User Orders (Authorized)
+      operationId: getUserOrders
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: User's orders (owner or admin only)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  orders:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: integer
+                        user_id:
+                          type: integer
+                        product_id:
+                          type: integer
+                        quantity:
+                          type: integer
+                        total:
+                          type: number
+                        status:
+                          type: string
+                        tracking:
+                          type: string
+                        # payment_token only for owner/admin (conditional)
+                        payment_token:
+                          type: string
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden
+        '404':
+          description: No orders found
+
+  /api/v1/orders/{order_id}:
+    get:
+      summary: Get Order Details (Authorized)
+      operationId: getOrder
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: order_id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Order details (schema-compliant)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: integer
+                  user_id:
+                    type: integer
+                  product_id:
+                    type: integer
+                  quantity:
+                    type: integer
+                  total:
+                    type: number
+                  status:
+                    type: string
+                  tracking:
+                    type: string
+                  payment_token:
+                    type: string
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden
+        '404':
+          description: Order not found
+
+  /api/v1/admin/dashboard:
+    get:
+      summary: Admin Dashboard
+      operationId: adminDashboard
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Admin dashboard metrics (aggregated only)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                  stats:
+                    type: object
+                    properties:
+                      total_users:
+                        type: integer
+                      total_products:
+                        type: integer
+                      total_orders:
+                        type: integer
+                      total_revenue:
+                        type: number
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden - admin required
+
+  /api/v1/admin/users:
+    get:
+      summary: List All Users (Admin)
+      operationId: adminListUsers
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: All users (sanitized)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  users:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: integer
+                        username:
+                          type: string
+                        email:
+                          type: string
+                        role:
+                          type: string
+                        full_name:
+                          type: string
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden - admin required
+
+  /api/v1/admin/users/{user_id}:
+    delete:
+      summary: Delete User (Admin)
+      operationId: adminDeleteUser
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: User deleted
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden - admin required
+        '404':
+          description: User not found
+
+  /api/v1/search:
+    get:
+      summary: Search Products
+      operationId: searchProducts
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 100
+        - name: filter
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 50
+            pattern: '^[a-zA-Z0-9_-]*$'
+        - name: sort
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [name, price, stock]
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+      responses:
+        '200':
+          description: Search results
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  results:
+                    type: array
+                    items:
+                      type: object
+                  count:
+                    type: integer
+
+  /api/v1/orders:
+    post:
+      summary: Create Order
+      operationId: createOrder
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - product_id
+                - quantity
+              properties:
+                product_id:
+                  type: integer
+                  minimum: 1
+                quantity:
+                  type: integer
+                  minimum: 1
+                  maximum: 100
+                coupon_codes:
+                  type: array
+                  maxItems: 5
+                  items:
+                    type: string
+      responses:
+        '200':
+          description: Order created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  order_id:
+                    type: integer
+                  status:
+                    type: string
+        '400':
+          description: Insufficient stock
+        '401':
+          description: Unauthorized
+        '404':
+          description: Product not found
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
