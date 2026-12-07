@@ -1057,6 +1057,25 @@ async function loadDemoPreset() {
   await inspectCurrentSpec();
 }
 
+function initKeyboardShortcuts() {
+  document.addEventListener("keydown", (ev) => {
+    const isMac = navigator.platform.toUpperCase().indexOf("MAC") >= 0;
+    const modifier = isMac ? ev.metaKey : ev.ctrlKey;
+    if (!modifier || ev.key !== "Enter") return;
+
+    const runBtn = $("btn-run");
+    const modal = $("spec-modal");
+    const activeEl = document.activeElement;
+
+    if (runBtn.disabled) return;
+    if (modal && (modal.open || modal.hasAttribute("open"))) return;
+    if (activeEl && (activeEl.tagName === "INPUT" || activeEl.tagName === "TEXTAREA" || activeEl.tagName === "SELECT" || activeEl.isContentEditable)) return;
+
+    ev.preventDefault();
+    runAudit();
+  });
+}
+
 async function init() {
   state.recentTargets = loadRecentTargets();
   setSpecStatus("neutral", "No spec loaded");
@@ -1073,6 +1092,7 @@ async function init() {
     showAlert(`Failed to initialize console: ${err.message}`);
   }
   updateGuardPills();
+  initKeyboardShortcuts();
 }
 
 function decimalPlaces(value) {
