@@ -895,6 +895,19 @@ function renderFindingDetail(finding) {
   pane.append(head, descSec, evSec, remSec);
 }
 
+function updateSeverityCounts(baseFindings) {
+  const counts = { ALL: baseFindings.length, CRITICAL: 0, HIGH: 0, MEDIUM: 0, LOW: 0 };
+  for (const f of baseFindings) {
+    if (Object.prototype.hasOwnProperty.call(counts, f.severity)) counts[f.severity] += 1;
+  }
+  const chips = $("sev-filters").querySelectorAll("[data-sev]");
+  chips.forEach((chip) => {
+    const sev = chip.dataset.sev;
+    const label = sev === "ALL" ? "All" : formatSeverityLabel(sev);
+    chip.textContent = `${label} (${counts[sev] || 0})`;
+  });
+}
+
 function renderFindingsTable() {
   const tbody = $("findings-body");
   tbody.replaceChildren();
@@ -902,14 +915,19 @@ function renderFindingsTable() {
   const checkFilter = $("filter-check").value;
   const search = $("filter-search").value.trim().toLowerCase();
 
-  const filtered = findings.filter((f) => {
-    if (state.sevFilter !== "ALL" && f.severity !== state.sevFilter) return false;
+  const baseFiltered = findings.filter((f) => {
     if (checkFilter !== "ALL" && f.check_id !== checkFilter) return false;
     if (search && !`${f.endpoint} ${f.title} ${f.check_id}`.toLowerCase().includes(search)) {
       return false;
     }
     return true;
   });
+
+  updateSeverityCounts(baseFiltered);
+
+  const filtered = baseFiltered.filter(
+    (f) => state.sevFilter === "ALL" || f.severity === state.sevFilter
+  );
 
   if (filtered.length === 0) {
     const tr = document.createElement("tr");
@@ -1075,10 +1093,11 @@ async function runAudit() {
     $("kpi-med").textContent = String(data.summary.by_severity.MEDIUM);
     $("kpi-low").textContent = String(data.summary.by_severity.LOW);
     $("kpi-latency").textContent = `${data.telemetry.total_ms} ms`;
+    $("kpi-requests").textContent = String(data.telemetry.requests_sent ?? 0);
     updatePostureBar(data.summary.by_severity, data.summary.total);
 
     $("telemetry-detail").textContent =
-      `parse ${data.telemetry.parse_ms} ms | scan ${data.telemetry.scan_ms} ms | checks ${data.telemetry.checks_succeeded}/${data.telemetry.checks_attempted}`;
+      `parse ${data.telemetry.parse_ms} ms | scan ${data.telemetry.scan_ms} ms | checks ${data.telemetry.checks_succeeded}/${data.telemetry.checks_attempted} | requests ${data.telemetry.requests_sent ?? 0}`;
 
     if (data.errors.length > 0) {
       const firstErr = `${data.errors[0].endpoint}: ${data.errors[0].message}`;

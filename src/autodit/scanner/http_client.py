@@ -152,6 +152,7 @@ class SafeHttpClient:
         self.allow_remote = allow_remote
         self.timeout = timeout
         self.observed_statuses: list[int] = []
+        self.requests_sent = 0
         self.session = requests.Session()
         # Prevent ambient HTTP_PROXY/.netrc from redirecting local scans or leaking credentials
         self.session.trust_env = False
@@ -191,6 +192,7 @@ class SafeHttpClient:
         current_kwargs = dict(kwargs)
 
         for _ in range(MAX_REDIRECTS + 1):
+            self.requests_sent += 1
             response = self.session.request(
                 current_method, current_url, allow_redirects=False, **current_kwargs
             )

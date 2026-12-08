@@ -68,6 +68,7 @@ def execute_scan(endpoints: list[Endpoint], config: ScanConfig) -> ScanResult:
         warnings=warnings,
         checks_attempted=checks_attempted,
         checks_succeeded=checks_succeeded,
+        requests_sent=client.requests_sent,
     )
 
 

@@ -346,6 +346,7 @@ def create_ui_app() -> FastAPI:
                 "total_ms": round(total_ms, 2),
                 "checks_attempted": scan_result.checks_attempted,
                 "checks_succeeded": scan_result.checks_succeeded,
+                "requests_sent": scan_result.requests_sent,
             },
             "endpoints": [serialize_endpoint(ep) for ep in endpoints],
             "findings": [serialize_finding(f) for f in findings],

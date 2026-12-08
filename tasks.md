@@ -216,16 +216,14 @@
 - **Acceptance Criteria**: Click or shortcut copies the finding summary; button shows green "copied" feedback; native text copy is not intercepted when a selection exists.
 
 ### `[P4-5]` Severity filter counts on chips (e.g., "Critical (3)")
-- **Status**: `[ ]` Todo
+- **Status**: `[x]` Done
 - **Files**: `src/autodit/ui/static/app.js`
-- **Scope**: Update `renderFindingsTable` to include counts in severity filter chip labels.
-- **Acceptance Criteria**: Chips show "Critical (3)", "High (5)", etc.; updates on filter/search.
+- **Notes**: `updateSeverityCounts()` runs inside `renderFindingsTable`; counts reflect the active check/search filters but ignore the severity chip itself, so every chip stays accurate.
 
 ### `[P4-6]` Show total requests sent in KPI strip
-- **Status**: `[ ]` Todo
-- **Files**: `src/autodit/ui/static/app.js`
-- **Scope**: Add "Requests" metric next to Latency using `data.telemetry.requests_sent` (or compute from checks).
-- **Acceptance Criteria**: KPI strip shows "Requests: 47" (or similar) after scan.
+- **Status**: `[x]` Done
+- **Files**: `src/autodit/models.py`, `src/autodit/scanner/http_client.py`, `src/autodit/scanner/engine.py`, `src/autodit/ui/server.py`, `src/autodit/ui/static/index.html`, `src/autodit/ui/static/app.js`
+- **Notes**: `SafeHttpClient.requests_sent` counts every wire request (including redirects) and is surfaced as `ScanResult.requests_sent` -> `telemetry.requests_sent` -> `#kpi-requests`.
 
 ### `[P4-7]` Inline validation on target URL (live reachability dot)
 - **Status**: `[ ]` Todo

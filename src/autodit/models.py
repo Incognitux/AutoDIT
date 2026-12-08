@@ -76,6 +76,7 @@ class ScanResult:
     warnings: list[str] = field(default_factory=list)
     checks_attempted: int = 0
     checks_succeeded: int = 0
+    requests_sent: int = 0
 
     @property
     def status(self) -> str:
