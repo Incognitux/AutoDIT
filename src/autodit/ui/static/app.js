@@ -43,6 +43,10 @@ const state = {
   detailCopyBtn: null,
   modalTrigger: null,
   theme: "dark",
+  pendingCheckFilter: null,
+  paletteActions: [],
+  paletteFiltered: [],
+  paletteIdx: -1,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -1302,8 +1306,10 @@ function isTextEntry(el) {
 }
 
 function isModalOpen() {
-  const modal = $("spec-modal");
-  return Boolean(modal && (modal.open || modal.hasAttribute("open")));
+  return ["spec-modal", "command-palette"].some((id) => {
+    const modal = $(id);
+    return Boolean(modal && (modal.open || modal.hasAttribute("open")));
+  });
 }
 
 function initKeyboardShortcuts() {
@@ -1312,6 +1318,12 @@ function initKeyboardShortcuts() {
   document.addEventListener("keydown", (ev) => {
     const modifier = isMac ? ev.metaKey : ev.ctrlKey;
     if (!modifier || isModalOpen()) return;
+
+    if (ev.key.toLowerCase() === "k") {
+      ev.preventDefault();
+      openPalette();
+      return;
+    }
 
     if (ev.key === "Enter") {
       const runBtn = $("btn-run");
@@ -1402,17 +1414,363 @@ function initCheckTooltips() {
   window.addEventListener("resize", hide);
 }
 
+function activateTab(name) {
+  const btn = document.querySelector(`.tab[data-tab="${name}"]`);
+  const pane = $(`tab-${name}`);
+  if (!btn || !pane) return;
+  document.querySelectorAll(".tab").forEach((el) => {
+    el.classList.remove("active");
+    el.setAttribute("aria-selected", "false");
+  });
+  document.querySelectorAll(".tab-pane").forEach((el) => el.classList.remove("active"));
+  btn.classList.add("active");
+  btn.setAttribute("aria-selected", "true");
+  pane.classList.add("active");
+}
+
+function exportReport(fmt) {
+  if (!state.lastScan) return;
+  window.location.assign(`/api/export/${state.lastScan.scan_id}?fmt=${fmt}`);
+}
+
+function toggleAdvancedPanel() {
+  const panel = $("advanced-panel");
+  if (!panel) return;
+  panel.open = !panel.open;
+  if (panel.open) panel.scrollIntoView({ block: "nearest" });
+}
+
+function buildFilterUrl() {
+  const url = new URL(window.location.href);
+  const params = url.searchParams;
+  const check = $("filter-check").value;
+  const search = $("filter-search").value.trim();
+
+  if (state.sevFilter && state.sevFilter !== "ALL") params.set("sev", state.sevFilter);
+  else params.delete("sev");
+
+  if (check && check !== "ALL") params.set("check", check);
+  else params.delete("check");
+
+  if (search) params.set("q", search);
+  else params.delete("q");
+
+  return url;
+}
+
+function syncFiltersToUrl() {
+  try {
+    window.history.replaceState(null, "", buildFilterUrl().toString());
+  } catch {
+    // Ignore history errors (file:// origins, restricted browsers)
+  }
+}
+
+function applyFiltersFromUrl() {
+  let params;
+  try {
+    params = new URLSearchParams(window.location.search);
+  } catch {
+    return;
+  }
+
+  const sev = (params.get("sev") || "").toUpperCase();
+  if (["ALL", "CRITICAL", "HIGH", "MEDIUM", "LOW"].includes(sev)) {
+    state.sevFilter = sev;
+    $("sev-filters").querySelectorAll(".chip").forEach((chip) => {
+      chip.classList.toggle("active", chip.dataset.sev === sev);
+    });
+  }
+
+  const search = params.get("q");
+  if (search) $("filter-search").value = search;
+
+  const check = params.get("check");
+  if (check) state.pendingCheckFilter = check;
+  applyPendingCheckFilter();
+}
+
+function applyPendingCheckFilter() {
+  if (!state.pendingCheckFilter) return;
+  const select = $("filter-check");
+  const match = Array.from(select.options).find((opt) => opt.value === state.pendingCheckFilter);
+  if (match) {
+    select.value = state.pendingCheckFilter;
+    state.pendingCheckFilter = null;
+  }
+}
+
+async function copyShareView() {
+  const url = buildFilterUrl().toString();
+  syncFiltersToUrl();
+
+  const label = $("share-view-label");
+  const original = label ? label.textContent : "";
+  try {
+    await navigator.clipboard.writeText(url);
+    if (label) {
+      label.textContent = "Copied";
+      setTimeout(() => {
+        label.textContent = original;
+      }, 1200);
+    }
+  } catch {
+    window.prompt("Copy this view URL:", url);
+  }
+}
+
+const PALETTE_EXPORT_FORMATS = [
+  ["pdf", "PDF"],
+  ["markdown", "Markdown"],
+  ["json", "JSON"],
+  ["sarif", "SARIF"],
+  ["html", "HTML"],
+];
+
+function getPaletteActions() {
+  const actions = [
+    {
+      label: "Run security audit",
+      hint: "Scan",
+      keywords: "run scan audit execute",
+      disabled: $("btn-run").disabled,
+      run: runAudit,
+    },
+    {
+      label: "Edit OpenAPI specification",
+      hint: "Spec",
+      keywords: "spec edit openapi yaml json",
+      run: openSpecModal,
+    },
+    {
+      label: "Inspect loaded spec",
+      hint: "Spec",
+      keywords: "parse inspect validate spec",
+      run: () => inspectCurrentSpec().catch((err) => showAlert(err.message)),
+    },
+    {
+      label: "Load vuln_api demo preset",
+      hint: "Preset",
+      keywords: "demo preset example vuln_api",
+      run: () => loadDemoPreset().catch((err) => showAlert(err.message)),
+    },
+    {
+      label: "Switch to Findings",
+      hint: "Tab",
+      keywords: "tab findings results",
+      run: () => activateTab("findings"),
+    },
+    {
+      label: "Switch to Attack surface",
+      hint: "Tab",
+      keywords: "tab endpoints surface",
+      run: () => activateTab("surface"),
+    },
+    {
+      label: "Switch to Report preview",
+      hint: "Tab",
+      keywords: "tab report preview",
+      run: () => activateTab("preview"),
+    },
+    {
+      label: "Share current filter view",
+      hint: "Link",
+      keywords: "share link url filter copy",
+      run: copyShareView,
+    },
+    {
+      label: "Toggle light/dark theme",
+      hint: "Appearance",
+      keywords: "theme dark light appearance color",
+      run: () => applyTheme(state.theme === "light" ? "dark" : "light", { persist: true }),
+    },
+    {
+      label: "Toggle advanced options",
+      hint: "Layout",
+      keywords: "advanced panel settings sidebar",
+      run: toggleAdvancedPanel,
+    },
+  ];
+
+  for (const [fmt, name] of PALETTE_EXPORT_FORMATS) {
+    actions.push({
+      label: `Export ${name} report`,
+      hint: "Export",
+      keywords: `export download ${fmt} ${name}`,
+      disabled: !state.lastScan,
+      run: () => exportReport(fmt),
+    });
+  }
+  return actions;
+}
+
+function openPalette() {
+  const modal = $("command-palette");
+  if (!modal) return;
+  state.paletteActions = getPaletteActions();
+  state.paletteIdx = -1;
+  $("palette-input").value = "";
+  renderPaletteResults("");
+  if (typeof modal.showModal === "function") {
+    if (!modal.open) modal.showModal();
+  } else {
+    modal.setAttribute("open", "");
+  }
+  $("palette-input").focus();
+}
+
+function closePalette() {
+  const modal = $("command-palette");
+  if (!modal) return;
+  if (typeof modal.close === "function") {
+    if (modal.open) modal.close();
+  } else {
+    modal.removeAttribute("open");
+  }
+}
+
+function renderPaletteResults(query) {
+  const list = $("palette-list");
+  list.replaceChildren();
+  const needle = query.trim().toLowerCase();
+  state.paletteFiltered = state.paletteActions.filter((action) => {
+    const haystack = `${action.label} ${action.hint || ""} ${action.keywords || ""}`.toLowerCase();
+    return !needle || haystack.includes(needle);
+  });
+
+  if (state.paletteFiltered.length === 0) {
+    state.paletteIdx = -1;
+    const empty = document.createElement("li");
+    empty.className = "palette-empty";
+    empty.textContent = "No matching commands";
+    list.appendChild(empty);
+    $("palette-input").removeAttribute("aria-activedescendant");
+    return;
+  }
+
+  if (state.paletteIdx < 0 || state.paletteIdx >= state.paletteFiltered.length) {
+    const firstEnabled = state.paletteFiltered.findIndex((action) => !action.disabled);
+    state.paletteIdx = firstEnabled >= 0 ? firstEnabled : -1;
+  }
+
+  state.paletteFiltered.forEach((action, idx) => {
+    const item = document.createElement("li");
+    item.className = "palette-item";
+    item.id = `palette-item-${idx}`;
+    item.setAttribute("role", "option");
+    item.setAttribute("aria-selected", String(idx === state.paletteIdx));
+    if (idx === state.paletteIdx) item.classList.add("active");
+    if (action.disabled) item.classList.add("disabled");
+
+    const label = document.createElement("span");
+    label.className = "palette-label";
+    label.textContent = action.label;
+
+    const hint = document.createElement("span");
+    hint.className = "palette-hint";
+    hint.textContent = action.hint || "";
+
+    item.append(label, hint);
+    item.addEventListener("pointermove", () => {
+      if (state.paletteIdx !== idx) {
+        state.paletteIdx = idx;
+        updatePaletteActive();
+      }
+    });
+    item.addEventListener("click", () => runPaletteAction(idx));
+    list.appendChild(item);
+  });
+
+  updatePaletteActive();
+}
+
+function updatePaletteActive() {
+  const items = $("palette-list").querySelectorAll(".palette-item");
+  items.forEach((item, idx) => {
+    const active = idx === state.paletteIdx;
+    item.classList.toggle("active", active);
+    item.setAttribute("aria-selected", String(active));
+  });
+  const activeItem = items[state.paletteIdx];
+  if (activeItem) {
+    activeItem.scrollIntoView({ block: "nearest" });
+    $("palette-input").setAttribute("aria-activedescendant", activeItem.id);
+  } else {
+    $("palette-input").removeAttribute("aria-activedescendant");
+  }
+}
+
+function movePalette(delta) {
+  const total = state.paletteFiltered.length;
+  if (total === 0) return;
+  let idx = state.paletteIdx;
+  for (let step = 0; step < total; step += 1) {
+    idx = (idx + delta + total) % total;
+    if (!state.paletteFiltered[idx].disabled) {
+      state.paletteIdx = idx;
+      updatePaletteActive();
+      return;
+    }
+  }
+}
+
+function runPaletteAction(idx) {
+  const action = state.paletteFiltered[idx];
+  if (!action || action.disabled) return;
+  closePalette();
+  window.setTimeout(() => {
+    try {
+      action.run();
+    } catch (err) {
+      showAlert(err.message);
+    }
+  }, 0);
+}
+
+function initCommandPalette() {
+  const modal = $("command-palette");
+  const input = $("palette-input");
+  if (!modal || !input) return;
+
+  input.addEventListener("input", () => {
+    state.paletteIdx = -1;
+    renderPaletteResults(input.value);
+  });
+  input.addEventListener("keydown", (ev) => {
+    if (ev.key === "ArrowDown") {
+      ev.preventDefault();
+      movePalette(1);
+    } else if (ev.key === "ArrowUp") {
+      ev.preventDefault();
+      movePalette(-1);
+    } else if (ev.key === "Enter") {
+      ev.preventDefault();
+      if (state.paletteIdx >= 0) runPaletteAction(state.paletteIdx);
+    } else if (ev.key === "Escape") {
+      ev.preventDefault();
+      closePalette();
+    }
+  });
+  modal.addEventListener("cancel", (ev) => {
+    ev.preventDefault();
+    closePalette();
+  });
+  modal.addEventListener("click", (ev) => {
+    if (ev.target === modal) closePalette();
+  });
+}
+
 async function init() {
   initTheme();
   state.recentTargets = loadRecentTargets();
   setSpecStatus("neutral", "No spec loaded");
-  renderFindingsTable();
-  renderAttackSurface();
+  applyFiltersFromUrl();
   refreshLiveTargets();
   try {
     state.meta = await apiJson("/api/meta");
     $("app-version").textContent = `v${state.meta.version}`;
     renderChecks(state.meta.checks);
+    applyPendingCheckFilter();
     $("btn-demo").disabled = !state.meta.has_demo_preset;
     if (state.meta.has_demo_preset) {
       await loadDemoPreset();
@@ -1420,9 +1778,12 @@ async function init() {
   } catch (err) {
     showAlert(`Failed to initialize console: ${err.message}`);
   }
+  renderFindingsTable();
+  renderAttackSurface();
   updateGuardPills();
   initKeyboardShortcuts();
   initCheckTooltips();
+  initCommandPalette();
   initAdvancedPanelPersistence();
 }
 
@@ -1580,16 +1941,7 @@ $("spec-file").addEventListener("change", async (ev) => {
 });
 
 document.querySelectorAll(".tab").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    document.querySelectorAll(".tab").forEach((el) => {
-      el.classList.remove("active");
-      el.setAttribute("aria-selected", "false");
-    });
-    document.querySelectorAll(".tab-pane").forEach((el) => el.classList.remove("active"));
-    btn.classList.add("active");
-    btn.setAttribute("aria-selected", "true");
-    $(`tab-${btn.dataset.tab}`).classList.add("active");
-  });
+  btn.addEventListener("click", () => activateTab(btn.dataset.tab));
 });
 
 $("sev-filters").addEventListener("click", (ev) => {
@@ -1600,16 +1952,23 @@ $("sev-filters").addEventListener("click", (ev) => {
   state.sevFilter = btn.dataset.sev;
   state.selectedFindingIdx = 0;
   renderFindingsTable();
+  syncFiltersToUrl();
 });
 
 $("filter-check").addEventListener("change", () => {
   state.selectedFindingIdx = 0;
   renderFindingsTable();
+  syncFiltersToUrl();
 });
 
 $("filter-search").addEventListener("input", () => {
   state.selectedFindingIdx = 0;
   renderFindingsTable();
+  syncFiltersToUrl();
+});
+
+$("btn-share-view").addEventListener("click", () => {
+  copyShareView().catch((err) => showAlert(err.message));
 });
 
 $("preview-formats").addEventListener("click", (ev) => {
@@ -1628,10 +1987,7 @@ $("btn-copy-preview").addEventListener("click", async () => {
 });
 
 document.querySelectorAll("[data-export]").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    if (!state.lastScan) return;
-    window.location.assign(`/api/export/${state.lastScan.scan_id}?fmt=${btn.dataset.export}`);
-  });
+  btn.addEventListener("click", () => exportReport(btn.dataset.export));
 });
 
 initResizers();

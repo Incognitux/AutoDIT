@@ -253,16 +253,14 @@
 - **Acceptance Criteria**: Users can drag roles to reorder; order affects BFLA/BOLA test sequence.
 
 ### `[P4-12]` Export current filter state as shareable URL
-- **Status**: `[ ]` Todo
-- **Files**: `src/autodit/ui/static/app.js`
-- **Scope**: Add "Share view" button generating URL with `?sev=HIGH&check=AUTH-001&q=/admin` params; restore on load.
-- **Acceptance Criteria**: URL encodes filters; loading URL restores view; works across sessions.
+- **Status**: `[x]` Done
+- **Files**: `src/autodit/ui/static/index.html`, `src/autodit/ui/static/app.js`, `src/autodit/ui/static/styles.css`
+- **Notes**: "Share view" copies `?sev=…&check=…&q=…` and keeps the address bar in sync via `history.replaceState`. URL params are restored on load (including the check dropdown once `/api/meta` populates it).
 
 ### `[P4-13]` Command palette (Cmd/Ctrl+K) for quick actions
-- **Status**: `[ ]` Todo
+- **Status**: `[x]` Done
 - **Files**: `src/autodit/ui/static/index.html`, `src/autodit/ui/static/styles.css`, `src/autodit/ui/static/app.js`
-- **Scope**: Modal with searchable actions (Run audit, Open spec, Switch tab, Export PDF, etc.); keyboard navigation.
-- **Acceptance Criteria**: Cmd/Ctrl+K opens palette; Enter executes action; Esc closes.
+- **Notes**: Searchable palette with arrow-key navigation, Enter to run, Esc to close. Actions include run/inspect spec, edit spec, load preset, switch tabs, share view, theme toggle, advanced-panel toggle, and the five export formats (disabled until a scan exists).
 
 ### `[P4-14]` Allow `--host 0.0.0.0` flag for UI server (with warning)
 - **Status**: `[ ]` Todo

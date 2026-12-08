@@ -1126,6 +1126,96 @@ body.is-resizing {
 
 .theme-toggle { margin-left: 8px; color: var(--text-secondary); }
 .theme-toggle[aria-pressed="true"] { color: var(--accent-ink); }
+
+/* Command palette */
+dialog.command-palette {
+  display: none;
+  width: min(560px, calc(100vw - 24px));
+  max-width: none;
+  margin: 12vh auto auto;
+  padding: 0;
+  background: var(--elevated);
+  color: var(--text);
+  border: 1px solid var(--hairline-strong);
+  border-radius: 12px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+}
+
+dialog.command-palette[open] { display: block; }
+
+dialog.command-palette::backdrop {
+  background: rgba(6, 8, 12, 0.6);
+  backdrop-filter: blur(3px);
+}
+
+.palette-shell { display: flex; flex-direction: column; }
+
+#palette-input {
+  width: 100%;
+  border: none;
+  border-bottom: 1px solid var(--hairline);
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  padding: 14px 16px;
+  font-family: inherit;
+  font-size: 14px;
+}
+
+#palette-input::placeholder { color: var(--muted); }
+#palette-input:focus-visible { outline: none; }
+
+.palette-list {
+  list-style: none;
+  margin: 0;
+  padding: 6px;
+  max-height: min(360px, 50vh);
+  overflow-y: auto;
+}
+
+.palette-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  color: var(--text-secondary);
+}
+
+.palette-item.active { background: var(--surface); color: var(--text); }
+.palette-item.disabled { opacity: 0.45; cursor: not-allowed; }
+.palette-label { font-size: 13px; }
+.palette-hint { font-size: 11px; color: var(--muted); flex-shrink: 0; }
+
+.palette-empty {
+  padding: 18px 12px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.palette-foot {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 8px 16px;
+  border-top: 1px solid var(--hairline);
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.palette-key { color: var(--text-secondary); }
+
+:root[data-theme="light"] dialog.command-palette {
+  box-shadow: 0 24px 64px rgba(17, 20, 28, 0.25);
+}
+
+:root[data-theme="light"] dialog.command-palette::backdrop {
+  background: rgba(17, 20, 28, 0.35);
+}
 .detail-head { display: flex; flex-direction: column; gap: 8px; }
 .detail-badges { display: flex; align-items: center; gap: 8px; }
 .detail-check, .detail-endpoint { font-size: 12px; line-height: 16px; color: var(--text-secondary); }
