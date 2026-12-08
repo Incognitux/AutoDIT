@@ -41,9 +41,92 @@ const state = {
   splitRatio: DEFAULT_SPLIT_RATIO,
   selectedFinding: null,
   detailCopyBtn: null,
+  modalTrigger: null,
+  theme: "dark",
 };
 
 const $ = (id) => document.getElementById(id);
+
+const EMPTY_ICONS = {
+  findings:
+    '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.2" y2="16.2"/><line x1="8" y1="11" x2="14" y2="11"/></svg>',
+  surface:
+    '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5"/></svg>',
+  detail:
+    '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4l7 16 2.2-6.8L20 11 4 4z"/></svg>',
+};
+
+function buildEmptyState(title, hint, iconKey) {
+  const wrap = document.createElement("div");
+  wrap.className = "empty-state";
+
+  const icon = document.createElement("span");
+  icon.className = "empty-state-icon";
+  icon.innerHTML = EMPTY_ICONS[iconKey] || EMPTY_ICONS.findings;
+
+  const heading = document.createElement("p");
+  heading.className = "empty-state-title";
+  heading.textContent = title;
+
+  const copy = document.createElement("p");
+  copy.className = "empty-state-hint";
+  copy.textContent = hint;
+
+  wrap.append(icon, heading, copy);
+  return wrap;
+}
+
+function applyTheme(theme, { persist = false } = {}) {
+  const next = theme === "light" ? "light" : "dark";
+  state.theme = next;
+  if (next === "light") {
+    document.documentElement.dataset.theme = "light";
+  } else {
+    delete document.documentElement.dataset.theme;
+  }
+
+  const btn = $("btn-theme");
+  const icon = $("theme-icon");
+  if (btn) {
+    const target = next === "light" ? "dark" : "light";
+    btn.setAttribute("aria-label", `Switch to ${target} theme`);
+    btn.setAttribute("aria-pressed", String(next === "light"));
+    btn.title = `Switch to ${target} theme`;
+  }
+  if (icon) {
+    icon.innerHTML =
+      next === "light"
+        ? '<circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="4"/><line x1="12" y1="20" x2="12" y2="22"/><line x1="4.9" y1="4.9" x2="6.3" y2="6.3"/><line x1="17.7" y1="17.7" x2="19.1" y2="19.1"/><line x1="2" y1="12" x2="4" y2="12"/><line x1="20" y1="12" x2="22" y2="12"/><line x1="4.9" y1="19.1" x2="6.3" y2="17.7"/><line x1="17.7" y1="6.3" x2="19.1" y2="4.9"/>'
+        : '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>';
+  }
+
+  if (persist) {
+    try {
+      window.localStorage.setItem("autodit.ui.theme", next);
+    } catch {
+      // Ignore storage errors (private mode / quota)
+    }
+  }
+}
+
+function initTheme() {
+  let saved = null;
+  try {
+    saved = window.localStorage.getItem("autodit.ui.theme");
+  } catch {
+    // Ignore storage errors (private mode / quota)
+  }
+  const prefersLight =
+    !saved && window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches;
+  const initial = saved === "light" || saved === "dark" ? saved : prefersLight ? "light" : "dark";
+  applyTheme(initial);
+  const btn = $("btn-theme");
+  if (btn) {
+    btn.addEventListener("click", () => {
+      applyTheme(state.theme === "light" ? "dark" : "light", { persist: true });
+    });
+  }
+}
 
 function getSidebarMaxWidth() {
   return Math.max(MIN_SIDEBAR_WIDTH, Math.min(MAX_SIDEBAR_WIDTH, window.innerWidth - 360));
@@ -323,6 +406,7 @@ function showModalError(msg) {
 function openSpecModal() {
   const modal = $("spec-modal");
   if (!modal) return;
+  state.modalTrigger = document.activeElement;
   state.specDraftBeforeOpen = $("spec-content").value;
   state.specStatusBeforeOpen = { ...state.specStatus };
   $("modal-spec-filename").textContent = $("spec-filename").textContent || "openapi.yaml";
@@ -348,7 +432,52 @@ function closeSpecModal({ restore = false } = {}) {
   } else {
     modal.removeAttribute("open");
   }
-  $("btn-edit-spec").focus();
+  const trigger = state.modalTrigger;
+  state.modalTrigger = null;
+  if (trigger && typeof trigger.focus === "function" && document.contains(trigger)) {
+    trigger.focus();
+  } else {
+    $("btn-edit-spec").focus();
+  }
+}
+
+function getModalFocusable(modal) {
+  const selector =
+    'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+  return Array.from(modal.querySelectorAll(selector)).filter(
+    (el) => !el.hidden && el.getAttribute("aria-hidden") !== "true"
+  );
+}
+
+function trapModalFocus(ev) {
+  const modal = $("spec-modal");
+  if (!modal) return;
+
+  if (ev.key === "Escape") {
+    ev.preventDefault();
+    closeSpecModal({ restore: true });
+    return;
+  }
+  if (ev.key !== "Tab") return;
+
+  const focusable = getModalFocusable(modal);
+  if (focusable.length === 0) {
+    ev.preventDefault();
+    return;
+  }
+  const first = focusable[0];
+  const last = focusable[focusable.length - 1];
+  const active = document.activeElement;
+
+  if (ev.shiftKey) {
+    if (active === first || !modal.contains(active)) {
+      ev.preventDefault();
+      last.focus();
+    }
+  } else if (active === last || !modal.contains(active)) {
+    ev.preventDefault();
+    first.focus();
+  }
 }
 
 async function saveSpecModal() {
@@ -783,6 +912,22 @@ function renderAttackSurface() {
     tr.append(tdCb, tdMethod, tdPath, tdAuth, tdParams, tdSum);
     tbody.appendChild(tr);
   }
+
+  if (state.endpoints.length === 0) {
+    const tr = document.createElement("tr");
+    const td = document.createElement("td");
+    td.colSpan = 6;
+    td.className = "empty-cell";
+    td.appendChild(
+      buildEmptyState(
+        "No endpoints mapped yet",
+        "Load or paste an OpenAPI 3.x spec, then Inspect it to map the attack surface.",
+        "surface"
+      )
+    );
+    tr.appendChild(td);
+    tbody.appendChild(tr);
+  }
 }
 
 function renderFindingDetail(finding) {
@@ -791,10 +936,13 @@ function renderFindingDetail(finding) {
   state.selectedFinding = finding || null;
   state.detailCopyBtn = null;
   if (!finding) {
-    const empty = document.createElement("div");
-    empty.className = "empty-note";
-    empty.textContent = "Select a finding to inspect redacted HTTP evidence and remediation";
-    pane.appendChild(empty);
+    pane.appendChild(
+      buildEmptyState(
+        "Nothing selected",
+        "Pick a finding from the list to inspect redacted HTTP evidence and remediation.",
+        "detail"
+      )
+    );
     return;
   }
 
@@ -933,8 +1081,17 @@ function renderFindingsTable() {
     const tr = document.createElement("tr");
     const td = document.createElement("td");
     td.colSpan = 4;
-    td.className = "muted";
-    td.textContent = state.lastScan ? "No findings match the current filter" : "No audit executed yet";
+    td.className = "empty-cell";
+    const hasScan = Boolean(state.lastScan);
+    td.appendChild(
+      buildEmptyState(
+        hasScan ? "No findings match this filter" : "No audit run yet",
+        hasScan
+          ? "Adjust the severity, check, or search filters to widen the results."
+          : "Load a spec and run a security audit to populate prioritized findings.",
+        "findings"
+      )
+    );
     tr.appendChild(td);
     tbody.appendChild(tr);
     renderFindingDetail(null);
@@ -1246,8 +1403,11 @@ function initCheckTooltips() {
 }
 
 async function init() {
+  initTheme();
   state.recentTargets = loadRecentTargets();
   setSpecStatus("neutral", "No spec loaded");
+  renderFindingsTable();
+  renderAttackSurface();
   refreshLiveTargets();
   try {
     state.meta = await apiJson("/api/meta");
@@ -1333,6 +1493,7 @@ $("spec-modal").addEventListener("cancel", (ev) => {
 $("spec-modal").addEventListener("click", (ev) => {
   if (ev.target === $("spec-modal")) closeSpecModal({ restore: true });
 });
+$("spec-modal").addEventListener("keydown", trapModalFocus);
 
 $("btn-target-toggle").addEventListener("mousedown", (ev) => ev.preventDefault());
 $("btn-target-toggle").addEventListener("click", () => {

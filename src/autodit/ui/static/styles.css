@@ -22,6 +22,48 @@
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+:root[data-theme="light"] {
+  --bg: #f4f5f7;
+  --surface: #ffffff;
+  --elevated: #f0f2f5;
+  --raised: #e8ebf0;
+  --hairline: rgba(17, 20, 28, 0.10);
+  --hairline-strong: rgba(17, 20, 28, 0.20);
+  --text: #14171f;
+  --text-secondary: #4b5465;
+  --muted: #6c7688;
+  --accent: #2563eb;
+  --accent-ink: #1d4ed8;
+  --crit: #c0363b;
+  --crit-bg: rgba(192, 54, 59, 0.10);
+  --high: #b85618;
+  --high-bg: rgba(184, 86, 24, 0.10);
+  --med: #9a7611;
+  --med-bg: rgba(154, 118, 17, 0.12);
+  --low: #1f5fd0;
+  --low-bg: rgba(31, 95, 208, 0.10);
+  --pass: #1f8a5b;
+}
+
+:root[data-theme="light"] .tooltip,
+:root[data-theme="light"] .combobox-menu {
+  box-shadow: 0 8px 24px rgba(17, 20, 28, 0.14);
+}
+
+:root[data-theme="light"] .btn-primary:hover:not(:disabled) {
+  background: #2a3040;
+  border-color: #2a3040;
+  color: #ffffff;
+}
+
+:root[data-theme="light"] dialog.spec-modal {
+  box-shadow: 0 24px 64px rgba(17, 20, 28, 0.25);
+}
+
+:root[data-theme="light"] dialog.spec-modal::backdrop {
+  background: rgba(17, 20, 28, 0.35);
+}
+
 * { box-sizing: border-box; }
 
 html, body {
@@ -1038,6 +1080,52 @@ body.is-resizing {
 }
 
 .empty-note { color: var(--muted); padding: 32px 16px; text-align: center; font-size: 13px; }
+
+.empty-cell { padding: 0 !important; }
+.data-table tbody tr:has(td.empty-cell) { cursor: default; }
+.data-table tbody tr:has(td.empty-cell):hover { background: transparent; }
+
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+  padding: 44px 20px;
+}
+
+.empty-state-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin-bottom: 2px;
+  border-radius: 12px;
+  border: 1px solid var(--hairline);
+  background: var(--elevated);
+  color: var(--muted);
+}
+
+.empty-state-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.empty-state-hint {
+  margin: 0;
+  max-width: 300px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.detail-pane > .empty-state { margin: auto; }
+
+.theme-toggle { margin-left: 8px; color: var(--text-secondary); }
+.theme-toggle[aria-pressed="true"] { color: var(--accent-ink); }
 .detail-head { display: flex; flex-direction: column; gap: 8px; }
 .detail-badges { display: flex; align-items: center; gap: 8px; }
 .detail-check, .detail-endpoint { font-size: 12px; line-height: 16px; color: var(--text-secondary); }

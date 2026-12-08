@@ -232,22 +232,19 @@
 - **Acceptance Criteria**: Green dot when target responds 2xx/3xx; red on error/timeout; no probe on every keystroke.
 
 ### `[P4-8]` Empty state illustrations for findings/surface tabs
-- **Status**: `[ ]` Todo
+- **Status**: `[x]` Done
 - **Files**: `src/autodit/ui/static/index.html`, `src/autodit/ui/static/styles.css`, `src/autodit/ui/static/app.js`
-- **Scope**: Add subtle SVG + guidance text when no audit run yet or no findings match filter.
-- **Acceptance Criteria**: Empty states look intentional, not broken.
+- **Notes**: `buildEmptyState()` renders inline SVG + guidance for the findings table ("No audit run yet" / "No findings match this filter"), the empty detail pane, and a spec-less attack surface. Both panes render their empty state on load via `init()`.
 
 ### `[P4-9]` Focus trap in spec modal (accessibility)
-- **Status**: `[ ]` Todo
+- **Status**: `[x]` Done
 - **Files**: `src/autodit/ui/static/app.js`
-- **Scope**: Trap Tab/Shift+Tab inside modal; Esc closes; restore focus to trigger on close.
-- **Acceptance Criteria**: Keyboard navigation stays in modal; screen readers work correctly.
+- **Notes**: `trapModalFocus` cycles Tab/Shift+Tab within the dialog, Esc closes it, and the element that opened the modal is restored on close (`state.modalTrigger`).
 
 ### `[P4-10]` Dark/Light theme toggle (persist in localStorage)
-- **Status**: `[ ]` Todo
+- **Status**: `[x]` Done
 - **Files**: `src/autodit/ui/static/index.html`, `src/autodit/ui/static/styles.css`, `src/autodit/ui/static/app.js`
-- **Scope**: Add theme toggle in topbar; swap CSS custom properties; persist `autodit.ui.theme`.
-- **Acceptance Criteria**: Toggle switches theme; persists across reloads; respects `prefers-color-scheme` default.
+- **Notes**: Topbar toggle swaps a `:root[data-theme="light"]` palette, persists `autodit.ui.theme`, and defaults to the OS `prefers-color-scheme` when nothing is stored. An inline head script applies the theme before first paint to avoid a flash.
 
 ### `[P4-11]` Drag-to-reorder roles in multi-role list
 - **Status**: `[ ]` Todo

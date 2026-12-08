@@ -4,6 +4,18 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>AutoDIT — Security Audit Console</title>
+  <script>
+    (function () {
+      try {
+        var stored = window.localStorage.getItem("autodit.ui.theme");
+        var prefersLight = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches;
+        var theme = stored === "light" || stored === "dark" ? stored : (prefersLight ? "light" : "dark");
+        if (theme === "light") document.documentElement.dataset.theme = "light";
+      } catch (err) {
+        // Ignore storage/matchMedia errors; dark theme remains the default.
+      }
+    })();
+  </script>
   <link rel="stylesheet" href="/static/styles.css">
 </head>
 <body>
@@ -34,6 +46,11 @@
         <button type="button" class="btn btn-sm" data-export="sarif" disabled>SARIF</button>
         <button type="button" class="btn btn-sm" data-export="html" disabled>HTML</button>
       </div>
+      <button type="button" id="btn-theme" class="btn btn-icon theme-toggle" aria-label="Switch to light theme" aria-pressed="false" title="Toggle light/dark theme">
+        <svg id="theme-icon" class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>
+        </svg>
+      </button>
     </div>
   </header>
 
