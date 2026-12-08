@@ -250,7 +250,10 @@ def scan(
     "--host",
     default="127.0.0.1",
     show_default=True,
-    help="Local host interface to bind (127.0.0.1 or localhost).",
+    help=(
+        "Interface to bind (127.0.0.1 or localhost). Use 0.0.0.0 to expose the "
+        "console on your local network (not recommended)."
+    ),
 )
 @click.option(
     "--port",
@@ -274,7 +277,15 @@ def ui(host: str, port: int, no_browser: bool) -> None:
             'AutoDIT UI dependencies missing. Install them with: pip install -e ".[ui]"'
         ) from exc
 
-    url = f"http://{host}:{port}"
+    url_host = "127.0.0.1" if host == "0.0.0.0" else host
+    url = f"http://{url_host}:{port}"
+    if host == "0.0.0.0":
+        click.echo(
+            "WARNING: binding to 0.0.0.0 exposes the AutoDIT console to your local network. "
+            "Anyone who can reach this port can run scans against configured targets. "
+            "Only use this on a trusted network.",
+            err=True,
+        )
     click.echo(f"Starting AutoDIT Console at {url} (Ctrl+C to stop)")
     if not no_browser:
         threading.Timer(0.6, lambda: webbrowser.open(url)).start()

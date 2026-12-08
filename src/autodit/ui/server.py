@@ -113,6 +113,7 @@ def probe_local_targets(extra_target: str | None = None) -> list[dict[str, Any]]
 
 _MAX_CACHED_SCANS = 8
 _ALLOWED_UI_HOSTS = {"127.0.0.1", "localhost", "::1"}
+_WILDCARD_UI_HOSTS = {"0.0.0.0"}
 
 
 def _load_static_assets() -> dict[str, tuple[bytes, str]]:
@@ -127,8 +128,14 @@ def _load_static_assets() -> dict[str, tuple[bytes, str]]:
     }
 
 
-def create_ui_app() -> FastAPI:
-    """Create the FastAPI application for AutoDIT's local security console."""
+def create_ui_app(allow_remote_hosts: bool = False) -> FastAPI:
+    """Create the FastAPI application for AutoDIT's local security console.
+
+    ``allow_remote_hosts`` is only set when the operator explicitly opted into
+    binding the wildcard address (``--host 0.0.0.0``). In that mode the Host
+    guard cannot enumerate LAN addresses, so origin checks fall back to a
+    same-origin comparison against the received Host header.
+    """
     app = FastAPI(
         title="AutoDIT Console",
         version=__version__,
@@ -146,14 +153,25 @@ def create_ui_app() -> FastAPI:
         call_next: Callable[[Request], Awaitable[Response]],
     ) -> Response:
         host_header = (request.headers.get("host") or "").split(":")[0].strip("[]").lower()
-        if host_header and host_header not in _ALLOWED_UI_HOSTS and host_header != "testserver":
+        if (
+            not allow_remote_hosts
+            and host_header
+            and host_header not in _ALLOWED_UI_HOSTS
+            and host_header != "testserver"
+        ):
             return JSONResponse(status_code=403, content={"detail": "Forbidden Host header."})
 
         if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
             origin = request.headers.get("origin")
             if origin:
                 origin_host = (urlparse(origin).hostname or "").lower()
-                if origin_host not in _ALLOWED_UI_HOSTS:
+                if allow_remote_hosts:
+                    if not host_header or origin_host != host_header:
+                        return JSONResponse(
+                            status_code=403,
+                            content={"detail": "Cross-origin requests are blocked."},
+                        )
+                elif origin_host not in _ALLOWED_UI_HOSTS:
                     return JSONResponse(
                         status_code=403, content={"detail": "Cross-origin requests are blocked."}
                     )
@@ -433,9 +451,16 @@ def create_ui_app() -> FastAPI:
 
 
 def serve_ui(host: str = "127.0.0.1", port: int = 8080) -> None:
-    """Run the FastAPI UI server bound strictly to local host settings."""
-    if host not in _ALLOWED_UI_HOSTS:
+    """Run the FastAPI UI server bound to localhost, or 0.0.0.0 when explicitly opted in."""
+    allow_remote_hosts = host in _WILDCARD_UI_HOSTS
+    if not allow_remote_hosts and host not in _ALLOWED_UI_HOSTS:
         raise ValueError(
-            f"Refusing to bind AutoDIT UI to non-local host '{host}'. Use 127.0.0.1 or localhost."
+            f"Refusing to bind AutoDIT UI to non-local host '{host}'. "
+            "Use 127.0.0.1, localhost, or 0.0.0.0 (with --host, exposes the console on your network)."
         )
-    uvicorn.run(create_ui_app(), host=host, port=port, log_level="warning")
+    uvicorn.run(
+        create_ui_app(allow_remote_hosts=allow_remote_hosts),
+        host=host,
+        port=port,
+        log_level="warning",
+    )

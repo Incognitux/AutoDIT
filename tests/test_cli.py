@@ -354,7 +354,16 @@ def test_cli_scan_html_and_pdf_export_and_ui_validation(tmp_path: Path) -> None:
     assert ui_help.exit_code == 0
     assert "--no-browser" in ui_help.output
 
-    ui_remote_host = runner.invoke(cli, ["ui", "--host", "0.0.0.0", "--no-browser"])
+    with patch("autodit.ui.server.serve_ui") as serve_ui_mock:
+        ui_wildcard = runner.invoke(
+            cli, ["ui", "--host", "0.0.0.0", "--port", "8099", "--no-browser"]
+        )
+    assert ui_wildcard.exit_code == 0
+    assert "WARNING" in ui_wildcard.output
+    assert "0.0.0.0" in ui_wildcard.output
+    serve_ui_mock.assert_called_once_with(host="0.0.0.0", port=8099)
+
+    ui_remote_host = runner.invoke(cli, ["ui", "--host", "10.0.0.5", "--no-browser"])
     assert ui_remote_host.exit_code != 0
     assert "Refusing to bind" in ui_remote_host.output
 

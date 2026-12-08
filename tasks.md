@@ -262,10 +262,9 @@
 - **Notes**: Searchable palette with arrow-key navigation, Enter to run, Esc to close. Actions include run/inspect spec, edit spec, load preset, switch tabs, share view, theme toggle, advanced-panel toggle, and the five export formats (disabled until a scan exists).
 
 ### `[P4-14]` Allow `--host 0.0.0.0` flag for UI server (with warning)
-- **Status**: `[ ]` Todo
-- **Files**: `src/autodit/ui/server.py`, `src/autodit/cli.py`
-- **Scope**: Add `--host` arg to `autodit ui`; default `127.0.0.1`; print warning if `0.0.0.0` used.
-- **Acceptance Criteria**: `autodit ui --host 0.0.0.0 --port 8080` works; shows security warning.
+- **Status**: `[x]` Done
+- **Files**: `src/autodit/ui/server.py`, `src/autodit/cli.py`, `tests/test_cli.py`
+- **Notes**: `--host` defaults to `127.0.0.1`; `0.0.0.0` is the only accepted non-local bind and prints a security warning. In that mode the Host guard stops enumerating localhost and instead enforces same-origin POSTs by comparing the `Origin` host to the request `Host`; any other host is still refused. The browser auto-opens `127.0.0.1` rather than the wildcard address.
 
 ---
 
