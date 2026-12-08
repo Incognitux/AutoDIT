@@ -44,6 +44,18 @@ html, body {
 .muted { color: var(--muted); }
 .hidden { display: none !important; }
 
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 .truncate {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -578,6 +590,33 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
   flex-shrink: 0;
 }
 
+/* Check description tooltip (body-level, fixed, escapes sidebar overflow) */
+.tooltip {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 60;
+  max-width: 320px;
+  padding: 6px 10px;
+  background: var(--elevated);
+  border: 1px solid var(--hairline-strong);
+  border-radius: 6px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 1.45;
+  word-break: break-word;
+  opacity: 0;
+  transform: translateY(2px);
+  pointer-events: none;
+  transition: opacity 120ms var(--ease), transform 120ms var(--ease);
+}
+
+.tooltip.visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
 .checks-list, .roles-list { display: flex; flex-direction: column; gap: 8px; }
 
 .role-row {
@@ -648,6 +687,30 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
   padding: 6px 14px;
   font-size: 12px;
   line-height: 16px;
+}
+
+/* Copy finding button in detail pane */
+.copy-finding-btn {
+  margin-left: auto;
+  color: var(--text-secondary);
+  border-color: var(--hairline);
+  background: var(--elevated);
+}
+
+.copy-finding-btn:hover:not(:disabled) {
+  background: var(--raised);
+  border-color: var(--hairline-strong);
+  color: var(--text);
+}
+
+.copy-finding-btn.copied {
+  color: var(--pass);
+  border-color: var(--pass);
+  background: var(--elevated);
+}
+
+.copy-finding-btn.copied svg {
+  stroke: var(--pass);
 }
 
 .inline-links { display: flex; gap: 12px; }

@@ -39,6 +39,8 @@ const state = {
   comboboxOptions: [],
   sidebarWidth: DEFAULT_SIDEBAR_WIDTH,
   splitRatio: DEFAULT_SPLIT_RATIO,
+  selectedFinding: null,
+  detailCopyBtn: null,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -541,6 +543,47 @@ function formatSeverityLabel(sev) {
   return lower.charAt(0).toUpperCase() + lower.slice(1);
 }
 
+function copyFindingToClipboard(finding, btn) {
+  const lines = [
+    `AutoDIT Finding: ${finding.check_id} (${formatSeverityLabel(finding.severity)})`,
+    `Endpoint: ${finding.endpoint}`,
+    `Title: ${finding.title}`,
+    `Description: ${finding.description}`,
+    `Remediation: ${finding.remediation}`,
+    "",
+    "--- Redacted Evidence ---",
+    `Request: ${finding.evidence.request_method} ${finding.evidence.request_url}`,
+    `Response Status: HTTP ${finding.evidence.response_status}`,
+  ];
+
+  if (finding.evidence.request_headers && Object.keys(finding.evidence.request_headers).length > 0) {
+    lines.push(`Request Headers: ${JSON.stringify(finding.evidence.request_headers, null, 2)}`);
+  }
+  if (finding.evidence.response_headers && Object.keys(finding.evidence.response_headers).length > 0) {
+    lines.push(`Response Headers: ${JSON.stringify(finding.evidence.response_headers, null, 2)}`);
+  }
+  if (finding.evidence.response_body_excerpt) {
+    lines.push(`Response Body Excerpt: ${finding.evidence.response_body_excerpt}`);
+  }
+
+  const text = lines.join("\n");
+
+  navigator.clipboard.writeText(text).then(() => {
+    const originalHTML = btn.innerHTML;
+    btn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>`;
+    btn.title = "Copied!";
+    btn.classList.add("copied");
+    setTimeout(() => {
+      btn.innerHTML = originalHTML;
+      btn.title = "Copy finding details (Ctrl+C)";
+      btn.classList.remove("copied");
+    }, 1500);
+  }).catch(() => {
+    btn.title = "Failed to copy";
+    setTimeout(() => { btn.title = "Copy finding details (Ctrl+C)"; }, 1500);
+  });
+}
+
 function showAlert(msg, kind = "error") {
   const box = $("alert-box");
   if (!msg) {
@@ -676,7 +719,7 @@ function renderChecks(checks) {
   for (const chk of checks) {
     const label = document.createElement("label");
     label.className = "check-row";
-    label.title = chk.description;
+    label.dataset.tip = chk.description;
 
     const cb = document.createElement("input");
     cb.type = "checkbox";
@@ -687,7 +730,13 @@ function renderChecks(checks) {
     span.className = "mono";
     span.textContent = chk.check_id;
 
-    label.append(cb, span);
+    const desc = document.createElement("span");
+    desc.className = "sr-only";
+    desc.id = `check-desc-${chk.check_id}`;
+    desc.textContent = chk.description;
+    cb.setAttribute("aria-describedby", desc.id);
+
+    label.append(cb, span, desc);
     container.appendChild(label);
 
     const opt = document.createElement("option");
@@ -739,6 +788,8 @@ function renderAttackSurface() {
 function renderFindingDetail(finding) {
   const pane = $("finding-detail");
   pane.replaceChildren();
+  state.selectedFinding = finding || null;
+  state.detailCopyBtn = null;
   if (!finding) {
     const empty = document.createElement("div");
     empty.className = "empty-note";
@@ -762,6 +813,16 @@ function renderFindingDetail(finding) {
   checkId.textContent = finding.check_id;
 
   badges.append(tag, checkId);
+
+  // Copy button
+  const copyBtn = document.createElement("button");
+  copyBtn.className = "btn btn-icon copy-finding-btn";
+  copyBtn.title = "Copy finding details (Ctrl+C)";
+  copyBtn.setAttribute("aria-label", "Copy finding details");
+  copyBtn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>`;
+  copyBtn.addEventListener("click", () => copyFindingToClipboard(finding, copyBtn));
+  badges.append(copyBtn);
+  state.detailCopyBtn = copyBtn;
 
   const title = document.createElement("div");
   title.className = "detail-title";
@@ -1058,23 +1119,111 @@ async function loadDemoPreset() {
   await inspectCurrentSpec();
 }
 
+function isTextEntry(el) {
+  if (!el) return false;
+  const tag = el.tagName;
+  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || el.isContentEditable;
+}
+
+function isModalOpen() {
+  const modal = $("spec-modal");
+  return Boolean(modal && (modal.open || modal.hasAttribute("open")));
+}
+
 function initKeyboardShortcuts() {
+  const isMac = navigator.platform.toUpperCase().indexOf("MAC") >= 0;
+
   document.addEventListener("keydown", (ev) => {
-    const isMac = navigator.platform.toUpperCase().indexOf("MAC") >= 0;
     const modifier = isMac ? ev.metaKey : ev.ctrlKey;
-    if (!modifier || ev.key !== "Enter") return;
+    if (!modifier || isModalOpen()) return;
 
-    const runBtn = $("btn-run");
-    const modal = $("spec-modal");
-    const activeEl = document.activeElement;
+    if (ev.key === "Enter") {
+      const runBtn = $("btn-run");
+      if (runBtn.disabled || isTextEntry(document.activeElement)) return;
+      ev.preventDefault();
+      runAudit();
+      return;
+    }
 
-    if (runBtn.disabled) return;
-    if (modal && (modal.open || modal.hasAttribute("open"))) return;
-    if (activeEl && (activeEl.tagName === "INPUT" || activeEl.tagName === "TEXTAREA" || activeEl.tagName === "SELECT" || activeEl.isContentEditable)) return;
-
-    ev.preventDefault();
-    runAudit();
+    if (ev.key.toLowerCase() === "c") {
+      if (ev.shiftKey) return;
+      if (isTextEntry(document.activeElement)) return;
+      const selection = window.getSelection && window.getSelection();
+      if (selection && String(selection).length > 0) return;
+      const findingsTab = $("tab-findings");
+      if (!findingsTab || !findingsTab.classList.contains("active")) return;
+      if (!state.selectedFinding || !state.detailCopyBtn) return;
+      ev.preventDefault();
+      copyFindingToClipboard(state.selectedFinding, state.detailCopyBtn);
+    }
   });
+}
+
+function initCheckTooltips() {
+  const list = $("checks-list");
+  if (!list) return;
+
+  const tip = document.createElement("div");
+  tip.className = "tooltip";
+  tip.id = "check-tooltip";
+  tip.setAttribute("role", "tooltip");
+  tip.hidden = true;
+  document.body.appendChild(tip);
+
+  let activeRow = null;
+
+  const position = (row) => {
+    const rect = row.getBoundingClientRect();
+    const tipRect = tip.getBoundingClientRect();
+    const gap = 10;
+    let left = rect.right + gap;
+    if (left + tipRect.width > window.innerWidth - 8) {
+      left = rect.left - tipRect.width - gap;
+    }
+    left = Math.max(8, Math.min(left, window.innerWidth - tipRect.width - 8));
+    let top = rect.top + rect.height / 2 - tipRect.height / 2;
+    top = Math.max(8, Math.min(top, window.innerHeight - tipRect.height - 8));
+    tip.style.left = `${left}px`;
+    tip.style.top = `${top}px`;
+  };
+
+  const show = (row) => {
+    const text = row.dataset.tip;
+    if (!text) return;
+    activeRow = row;
+    tip.textContent = text;
+    tip.hidden = false;
+    tip.classList.add("visible");
+    position(row);
+  };
+
+  const hide = () => {
+    if (!activeRow) return;
+    activeRow = null;
+    tip.classList.remove("visible");
+    tip.hidden = true;
+  };
+
+  list.addEventListener("pointerover", (ev) => {
+    const row = ev.target.closest(".check-row");
+    if (row && row !== activeRow) show(row);
+  });
+  list.addEventListener("pointerout", (ev) => {
+    const row = ev.target.closest(".check-row");
+    if (!row) return;
+    if (ev.relatedTarget && row.contains(ev.relatedTarget)) return;
+    hide();
+  });
+  list.addEventListener("focusin", (ev) => {
+    const row = ev.target.closest(".check-row");
+    if (row) show(row);
+  });
+  list.addEventListener("focusout", (ev) => {
+    const row = ev.target.closest(".check-row");
+    if (row && !row.contains(ev.relatedTarget)) hide();
+  });
+  document.addEventListener("scroll", hide, true);
+  window.addEventListener("resize", hide);
 }
 
 async function init() {
@@ -1094,6 +1243,7 @@ async function init() {
   }
   updateGuardPills();
   initKeyboardShortcuts();
+  initCheckTooltips();
   initAdvancedPanelPersistence();
 }
 

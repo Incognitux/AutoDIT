@@ -192,28 +192,28 @@
 ## Priority 4 — Web Console UX Enhancements (Post-P3 Polish)
 
 ### `[P4-1]` Keyboard shortcut for "Run Audit" (Cmd/Ctrl+Enter)
-- **Status**: `[ ]` Todo
+- **Status**: `[x]` Done
 - **Files**: `src/autodit/ui/static/app.js`
 - **Scope**: Add global keydown listener for `metaKey/ctrlKey + Enter` to trigger audit when Run button is enabled.
 - **Acceptance Criteria**: Pressing Cmd/Ctrl+Enter runs audit; does nothing if button disabled or modal open.
 
 ### `[P4-2]` Persist "Advanced options" panel open/closed state
-- **Status**: `[ ]` Todo
+- **Status**: `[x]` Done
 - **Files**: `src/autodit/ui/static/app.js`, `src/autodit/ui/static/index.html`
 - **Scope**: Store `autodit.ui.advancedOpen` in localStorage; restore on init; update on toggle.
 - **Acceptance Criteria**: Panel state persists across reloads.
 
 ### `[P4-3]` Show check descriptions as tooltips on checks list
-- **Status**: `[ ]` Todo
+- **Status**: `[x]` Done
 - **Files**: `src/autodit/ui/static/styles.css`, `src/autodit/ui/static/app.js`
-- **Scope**: Add CSS tooltip on hover of `.check-row` using `title` attribute (already set in `renderChecks`).
-- **Acceptance Criteria**: Hovering a check row shows description tooltip; no JS changes needed if CSS-only.
+- **Scope**: Body-level fixed `.tooltip` driven by `.check-row[data-tip]`, shown on hover and keyboard focus, positioned within the viewport so it is not clipped by the scrollable sidebar. Descriptions are also exposed to screen readers via per-row `sr-only` text + `aria-describedby` (replaces the native `title` attribute to avoid double tooltips).
+- **Acceptance Criteria**: Hovering or focusing a check row shows the full description; tooltip stays inside the viewport at any sidebar width; no native browser tooltip.
 
 ### `[P4-4]` Copy finding to clipboard button in detail pane
-- **Status**: `[ ]` Todo
-- **Files**: `src/autodit/ui/static/app.js`
-- **Scope**: Add "Copy" button next to check ID in finding detail header; copies full finding JSON.
-- **Acceptance Criteria**: Click copies finding JSON; button shows "Copied" briefly.
+- **Status**: `[x]` Done
+- **Files**: `src/autodit/ui/static/app.js`, `src/autodit/ui/static/styles.css`
+- **Scope**: Add "Copy" button next to check ID in finding detail header; copies a formatted finding summary (ID, severity, endpoint, title, description, remediation, redacted evidence). Cmd/Ctrl+C copies the selected finding when the Findings tab is active, no text is selected, and focus is not in a text field. Button shows a green check confirmation briefly.
+- **Acceptance Criteria**: Click or shortcut copies the finding summary; button shows green "copied" feedback; native text copy is not intercepted when a selection exists.
 
 ### `[P4-5]` Severity filter counts on chips (e.g., "Critical (3)")
 - **Status**: `[ ]` Todo

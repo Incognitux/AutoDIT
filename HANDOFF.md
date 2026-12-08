@@ -22,6 +22,20 @@ Use this file to coordinate work across multiple AI agents or sessions without s
 
 ## Handoff Notes
 
+### 2026-12-07 — Fixed `P4-3`/`P4-4` bugs (undefined token, clipped tooltip, missing copy shortcut)
+- **Completed**:
+  - `styles.css`: replaced undefined `var(--success)` with `var(--pass)` in `.copy-finding-btn.copied` (3 uses), so the copy confirmation is actually green. Removed the sidebar-clipped `.check-row::after` tooltip and added a body-level `.tooltip` (fixed positioning, viewport-clamped) plus a `.sr-only` utility.
+  - `app.js`: `renderChecks()` now sets `data-tip` and per-row hidden description + `aria-describedby` instead of `title` (no more double tooltip). New `initCheckTooltips()` shows the tooltip on hover **and** keyboard focus, hides on scroll/resize/blur. New Cmd/Ctrl+C handler copies the selected finding when the Findings tab is active, focus is not in a text field, and no text is selected; `state.selectedFinding`/`state.detailCopyBtn` track the detail pane. `Cmd/Ctrl+Enter` behavior extracted behind `isTextEntry()`/`isModalOpen()` and unchanged.
+  - `tasks.md`: marked `P4-3` and `P4-4` done, scope/acceptance updated to match implemented behavior (formatted summary + shortcut rather than raw JSON).
+- **Checks observed**:
+  - `.venv/bin/python -m pytest -q`: **127 passed**.
+  - `.venv/bin/ruff check src tests vuln_api`: **All checks passed**; `format --check`: **51 files already formatted**.
+  - `.venv/bin/python -m mypy src`: **Success: no issues found in 28 source files**.
+  - `node --check src/autodit/ui/static/app.js`: **OK**.
+  - Headless Chromium (CDP) against live `autodit ui` + `vuln_api`: tooltip shows on hover/focus with full text, stays inside the viewport, hides on blur; no `title` attributes remain; all checkboxes have `aria-describedby`; Cmd/Ctrl+C copied a finding summary including redacted evidence; copied-state color computes to `rgb(76, 195, 138)` (`--pass`); Cmd/Ctrl+Enter still re-runs the audit.
+- **Environment gotchas**:
+  - `ruff check .` currently fails only on the untracked `examples/` directory (36 pre-existing errors); tracked paths are clean.
+- **Recommended next tasks**: `P4-5`..`P4-13` as listed in `tasks.md`.
 ### 2026-12-05 — Completed `P3-1`..`P3-6` (Web Console UI/UX Polish via Gravitas Multi-Agent Waves)
 - **Completed**:
   - **`[P3-1]` Number Steppers (`src/autodit/ui/static/{index.html,styles.css,app.js}`)**: Hidden native browser number spinners; added accessible `-`/`+` `.number-control` steppers for `#rate-burst` and `#req-timeout` with precision-safe float stepping and live `input` dispatch to `#guard-burst`.
