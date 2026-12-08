@@ -22,6 +22,22 @@ Use this file to coordinate work across multiple AI agents or sessions without s
 
 ## Handoff Notes
 
+### 2026-12-08 — Completed `P4-5`..`P4-14` and `P4-7` (Web Console UX backlog)
+- **Completed**:
+  - **P4-5/6**: severity chips show live counts; `SafeHttpClient.requests_sent` (wire requests incl. redirects) flows through `ScanResult` -> `telemetry.requests_sent` -> `#kpi-requests`.
+  - **P4-8/9/10**: SVG empty states for findings/detail/attack surface; Tab/Shift+Tab focus trap + Esc + trigger focus restore in the spec modal; dark/light theme toggle with `:root[data-theme="light"]` palette, `localStorage` persistence, OS `prefers-color-scheme` default, and a pre-paint inline head script.
+  - **P4-12/13**: "Share view" copies/restores `?sev=&check=&q=` filter URLs and keeps history in sync; Cmd/Ctrl+K command palette with search, arrow navigation, Enter/Esc, and run/spec/tab/export/theme/share actions.
+  - **P4-11**: drag-to-reorder role rows via a grip handle (native HTML5 DnD) with before/after indicators; Alt+↑/↓ keyboard fallback. `collectRoles()` reads DOM order unchanged.
+  - **P4-14**: `autodit ui --host 0.0.0.0` is now accepted with a loud stderr warning; host guard switches to same-origin POST validation in that mode, browser opens `127.0.0.1`, and other non-local hosts are still refused. `tests/test_cli.py` updated accordingly.
+  - **P4-7**: 500 ms debounced target reachability probe with green/red dot + `role="status"` live region, stale-response guard, and no per-keystroke probes.
+- **Checks observed** (scoped to touched paths; pytest intentionally not run — manual testing requested):
+  - `.venv/bin/ruff check src tests` & `format --check src tests`: **All checks passed**, **48 files already formatted**.
+  - `.venv/bin/python -m mypy src`: **Success: no issues found in 28 source files**.
+  - `node --check src/autodit/ui/static/app.js`: **OK**.
+- **Environment gotchas**:
+  - `ruff check .` still fails only on the untracked/committed `examples/` directory (36 pre-existing errors); tracked paths are clean.
+- **Recommended next tasks**: none in `tasks.md`; optionally clean up `examples/` lint debt.
+
 ### 2026-12-07 — Fixed `P4-3`/`P4-4` bugs (undefined token, clipped tooltip, missing copy shortcut)
 - **Completed**:
   - `styles.css`: replaced undefined `var(--success)` with `var(--pass)` in `.copy-finding-btn.copied` (3 uses), so the copy confirmation is actually green. Removed the sidebar-clipped `.check-row::after` tooltip and added a body-level `.tooltip` (fixed positioning, viewport-clamped) plus a `.sr-only` utility.

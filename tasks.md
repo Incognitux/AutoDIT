@@ -15,7 +15,7 @@
 | **Checks** | Done | `AUTH-001`, `DATA-001`, `RATE-001`, `CORS-001`, `HEADERS-001`, `INPUT-001` |
 | **Reporting** | Done | `src/autodit/reporting/prioritizer.py`, `renderers.py`, `html_renderer.py`, `pdf_renderer.py` (deterministic JSON, Markdown, SARIF v2.1.0, HTML, and PDF 1.4) |
 | **CLI** | Done | `src/autodit/cli.py` wired to `parse_openapi_spec` -> `execute_scan` -> `prioritize_findings` -> `render_*`, plus `autodit ui` web console |
-| **Web Console (UI)** | Done | `src/autodit/ui/` (localhost-guarded FastAPI server + offline dark console with `P3-1`..`P3-6` UX polish) |
+| **Web Console (UI)** | Done | `src/autodit/ui/` (localhost-guarded FastAPI server + offline console; `P3-1`..`P3-6` and `P4-1`..`P4-14` complete, including theme toggle, command palette, shareable filters, drag-reorder roles, and live target dot) |
 | **Test Suite** | Passing (125 tests) | `125 passed` via `.venv/Scripts/pytest.exe` (unit + live `vuln_api` integration, UI/export, multi-role, SARIF, GraphQL, and determinism tests) |
 | **Linter / Typecheck** | Clean | `ruff check .` passes; `ruff format --check .` passes (58 files); `mypy src` passes (`0` errors across 28 source files) |
 
