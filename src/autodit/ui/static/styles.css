@@ -323,6 +323,24 @@ tr[tabindex]:focus-visible {
   align-items: stretch;
 }
 
+.target-live-dot {
+  position: absolute;
+  right: 38px;
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  margin-top: -3.5px;
+  border-radius: 50%;
+  background: var(--muted);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms var(--ease), background-color 120ms var(--ease);
+}
+
+.target-live-dot[data-state="checking"] { opacity: 0.55; background: var(--muted); }
+.target-live-dot[data-state="ok"] { opacity: 1; background: var(--pass); }
+.target-live-dot[data-state="error"] { opacity: 1; background: var(--crit); }
+
 .combobox input[type="url"] {
   padding-right: 34px;
   background: var(--surface);

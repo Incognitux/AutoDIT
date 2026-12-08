@@ -226,10 +226,9 @@
 - **Notes**: `SafeHttpClient.requests_sent` counts every wire request (including redirects) and is surfaced as `ScanResult.requests_sent` -> `telemetry.requests_sent` -> `#kpi-requests`.
 
 ### `[P4-7]` Inline validation on target URL (live reachability dot)
-- **Status**: `[ ]` Todo
-- **Files**: `src/autodit/ui/static/app.js`, `src/autodit/ui/static/styles.css`
-- **Scope**: Debounced probe on target URL input; show green/red dot next to input while typing.
-- **Acceptance Criteria**: Green dot when target responds 2xx/3xx; red on error/timeout; no probe on every keystroke.
+- **Status**: `[x]` Done
+- **Files**: `src/autodit/ui/static/index.html`, `src/autodit/ui/static/app.js`, `src/autodit/ui/static/styles.css`
+- **Notes**: A 500 ms debounced probe hits `/api/targets/probe?target=…`; the dot shows green when the URL comes back live and red on failure/timeout/refused. Stale responses are discarded via a sequence counter, and the result is mirrored in a `role="status"` live region.
 
 ### `[P4-8]` Empty state illustrations for findings/surface tabs
 - **Status**: `[x]` Done

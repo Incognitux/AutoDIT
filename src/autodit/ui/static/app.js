@@ -498,6 +498,51 @@ async function saveSpecModal() {
   }
 }
 
+let targetProbeTimer = 0;
+let targetProbeSeq = 0;
+
+function normalizeTargetUrl(url) {
+  return String(url || "").trim().replace(/\/+$/, "");
+}
+
+function setTargetLiveState(liveState, message) {
+  const dot = $("target-live-dot");
+  const status = $("target-live-status");
+  if (dot) {
+    dot.dataset.state = liveState;
+    dot.title = message || "";
+  }
+  if (status) status.textContent = message || "";
+}
+
+function scheduleTargetProbe() {
+  window.clearTimeout(targetProbeTimer);
+  const raw = $("target-url").value.trim();
+  if (!raw) {
+    targetProbeSeq += 1;
+    setTargetLiveState("idle", "");
+    return;
+  }
+  setTargetLiveState("checking", "Checking target reachability");
+  targetProbeTimer = window.setTimeout(() => probeTargetReachability(raw), 500);
+}
+
+async function probeTargetReachability(raw) {
+  const seq = ++targetProbeSeq;
+  try {
+    const data = await apiJson(`/api/targets/probe?target=${encodeURIComponent(raw.trim())}`);
+    if (seq !== targetProbeSeq) return;
+    const wanted = normalizeTargetUrl(raw);
+    const targets = Array.isArray(data.targets) ? data.targets : [];
+    const reachable = targets.some((t) => normalizeTargetUrl(t.url) === wanted);
+    if (reachable) setTargetLiveState("ok", `Target ${wanted} is reachable`);
+    else setTargetLiveState("error", `Target ${wanted} did not respond`);
+  } catch (err) {
+    if (seq !== targetProbeSeq) return;
+    setTargetLiveState("error", err.message || "Target is unreachable");
+  }
+}
+
 async function refreshLiveTargets(extraTarget = "") {
   try {
     const query = extraTarget ? `?target=${encodeURIComponent(extraTarget)}` : "";
@@ -662,6 +707,7 @@ function closeTargetMenu() {
 function selectTargetOption(value) {
   $("target-url").value = value;
   closeTargetMenu();
+  scheduleTargetProbe();
   $("target-url").focus();
 }
 
@@ -1389,6 +1435,7 @@ async function loadDemoPreset() {
   $("spec-filename").title = data.spec_filename;
   $("spec-content").value = data.spec_content;
   $("target-url").value = data.target_url;
+  scheduleTargetProbe();
   await inspectCurrentSpec();
 }
 
@@ -1873,6 +1920,7 @@ async function init() {
   }
   renderFindingsTable();
   renderAttackSurface();
+  scheduleTargetProbe();
   updateGuardPills();
   initKeyboardShortcuts();
   initCheckTooltips();
@@ -1959,7 +2007,10 @@ $("btn-target-toggle").addEventListener("click", () => {
   }
   $("target-url").focus();
 });
-$("target-url").addEventListener("input", () => openTargetMenu({ filter: true }));
+$("target-url").addEventListener("input", () => {
+  openTargetMenu({ filter: true });
+  scheduleTargetProbe();
+});
 $("target-url").addEventListener("keydown", (ev) => {
   if (ev.key === "ArrowDown") {
     ev.preventDefault();
