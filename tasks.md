@@ -247,10 +247,9 @@
 - **Notes**: Topbar toggle swaps a `:root[data-theme="light"]` palette, persists `autodit.ui.theme`, and defaults to the OS `prefers-color-scheme` when nothing is stored. An inline head script applies the theme before first paint to avoid a flash.
 
 ### `[P4-11]` Drag-to-reorder roles in multi-role list
-- **Status**: `[ ]` Todo
+- **Status**: `[x]` Done
 - **Files**: `src/autodit/ui/static/app.js`, `src/autodit/ui/static/styles.css`
-- **Scope**: Add drag handles on `.role-row`; use native HTML5 drag-and-drop or pointer events; update order in `collectRoles()`.
-- **Acceptance Criteria**: Users can drag roles to reorder; order affects BFLA/BOLA test sequence.
+- **Notes**: Grip handle per role drives native HTML5 drag-and-drop with before/after drop indicators; `collectRoles()` already reads DOM order, so the sequence flows through to BFLA/BOLA checks. Keyboard alternative: focus the handle and press Alt+↑/↓.
 
 ### `[P4-12]` Export current filter state as shareable URL
 - **Status**: `[x]` Done

@@ -782,9 +782,50 @@ function createRemoveIcon() {
   return svg;
 }
 
+function createGripIcon() {
+  const svgNS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(svgNS, "svg");
+  svg.setAttribute("class", "icon");
+  svg.setAttribute("width", "14");
+  svg.setAttribute("height", "14");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("fill", "currentColor");
+  svg.setAttribute("stroke", "none");
+  svg.setAttribute("aria-hidden", "true");
+
+  for (const cy of [6, 12, 18]) {
+    for (const cx of [9, 15]) {
+      const dot = document.createElementNS(svgNS, "circle");
+      dot.setAttribute("cx", String(cx));
+      dot.setAttribute("cy", String(cy));
+      dot.setAttribute("r", "1.4");
+      svg.appendChild(dot);
+    }
+  }
+  return svg;
+}
+
+let roleDragRow = null;
+
+function clearRoleDragState() {
+  roleDragRow = null;
+  $("roles-list").querySelectorAll(".role-row").forEach((el) => {
+    el.classList.remove("dragging", "drop-before", "drop-after");
+  });
+}
+
 function addRoleRow(name = "", privilege = "user", token = "") {
   const row = document.createElement("div");
   row.className = "role-row";
+
+  const handle = document.createElement("span");
+  handle.className = "role-drag";
+  handle.draggable = true;
+  handle.tabIndex = 0;
+  handle.setAttribute("role", "button");
+  handle.setAttribute("aria-label", "Reorder role (drag, or Alt+Up/Down)");
+  handle.title = "Drag to reorder \u00b7 Alt+\u2191/\u2193";
+  handle.appendChild(createGripIcon());
 
   const nameInput = document.createElement("input");
   nameInput.type = "text";
@@ -816,8 +857,60 @@ function addRoleRow(name = "", privilege = "user", token = "") {
   rmBtn.appendChild(createRemoveIcon());
   rmBtn.addEventListener("click", () => row.remove());
 
-  row.append(nameInput, privSelect, rmBtn, tokInput);
+  handle.addEventListener("dragstart", (ev) => {
+    roleDragRow = row;
+    row.classList.add("dragging");
+    if (ev.dataTransfer) {
+      ev.dataTransfer.effectAllowed = "move";
+      ev.dataTransfer.setData("text/plain", "role");
+    }
+  });
+  handle.addEventListener("dragend", clearRoleDragState);
+
+  row.addEventListener("dragover", (ev) => {
+    if (!roleDragRow || roleDragRow === row) return;
+    ev.preventDefault();
+    if (ev.dataTransfer) ev.dataTransfer.dropEffect = "move";
+    const rect = row.getBoundingClientRect();
+    const after = ev.clientY > rect.top + rect.height / 2;
+    row.classList.toggle("drop-before", !after);
+    row.classList.toggle("drop-after", after);
+  });
+  row.addEventListener("dragleave", (ev) => {
+    if (ev.relatedTarget && row.contains(ev.relatedTarget)) return;
+    row.classList.remove("drop-before", "drop-after");
+  });
+  row.addEventListener("drop", (ev) => {
+    ev.preventDefault();
+    const source = roleDragRow;
+    if (!source || source === row) {
+      clearRoleDragState();
+      return;
+    }
+    const rect = row.getBoundingClientRect();
+    const after = ev.clientY > rect.top + rect.height / 2;
+    if (after) row.after(source);
+    else row.before(source);
+    clearRoleDragState();
+    handle.focus();
+  });
+
+  handle.addEventListener("keydown", (ev) => {
+    if (!ev.altKey) return;
+    if (ev.key === "ArrowUp" && row.previousElementSibling) {
+      ev.preventDefault();
+      row.previousElementSibling.before(row);
+      handle.focus();
+    } else if (ev.key === "ArrowDown" && row.nextElementSibling) {
+      ev.preventDefault();
+      row.nextElementSibling.after(row);
+      handle.focus();
+    }
+  });
+
+  row.append(handle, nameInput, privSelect, rmBtn, tokInput);
   $("roles-list").appendChild(row);
+  return row;
 }
 
 function collectRoles() {
