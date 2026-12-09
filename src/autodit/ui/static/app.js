@@ -34,6 +34,8 @@ const state = {
   liveTargets: [],
   specTitle: "",
   specServers: [],
+  specPaths: [],
+  targetProbe: null,
   comboboxOpen: false,
   comboboxActiveIdx: -1,
   comboboxOptions: [],
@@ -541,12 +543,67 @@ function setTargetLiveState(liveState, message) {
   if (status) status.textContent = message || "";
 }
 
+function normalizeSpecPath(path) {
+  const cleaned = String(path || "")
+    .trim()
+    .replace(/\{[^}]*\}/g, "{}")
+    .replace(/\/+$/, "");
+  return cleaned || "/";
+}
+
+function uniqueSpecPaths(paths) {
+  return Array.from(new Set((Array.isArray(paths) ? paths : []).map(normalizeSpecPath)));
+}
+
+function computeSpecTargetNotice() {
+  const probe = state.targetProbe;
+  if (!probe || probe.live !== true) return "";
+  const advertisedTitle = String(probe.advertised_title || "").trim();
+  const advertisedPaths = uniqueSpecPaths(probe.advertised_paths);
+  const specTitle = String(state.specTitle || "").trim();
+  const specPaths = uniqueSpecPaths(state.specPaths);
+  if (!advertisedTitle && advertisedPaths.length === 0) return "";
+
+  const reasons = [];
+  if (advertisedTitle && specTitle && advertisedTitle.toLowerCase() !== specTitle.toLowerCase()) {
+    reasons.push(`Target advertises "${advertisedTitle}", loaded spec is "${specTitle}".`);
+  }
+  if (advertisedPaths.length > 0 && specPaths.length > 0) {
+    const advertised = new Set(advertisedPaths);
+    const matched = specPaths.filter((path) => advertised.has(path)).length;
+    const ratio = matched / specPaths.length;
+    if (ratio < 0.5) {
+      reasons.push(
+        `${matched} of ${specPaths.length} spec path${specPaths.length === 1 ? "" : "s"} ` +
+          `(${Math.round(ratio * 100)}%) match the target's advertised spec.`
+      );
+    }
+  }
+  if (reasons.length === 0) return "";
+  return `Possible spec/target mismatch. ${reasons.join(" ")}`;
+}
+
+function refreshSpecTargetNotice() {
+  const el = $("spec-target-notice");
+  if (!el) return;
+  const message = computeSpecTargetNotice();
+  if (!message) {
+    el.classList.add("hidden");
+    el.textContent = "";
+    return;
+  }
+  el.textContent = message;
+  el.classList.remove("hidden");
+}
+
 function scheduleTargetProbe() {
   window.clearTimeout(targetProbeTimer);
   const raw = $("target-url").value.trim();
   if (!raw) {
     targetProbeSeq += 1;
+    state.targetProbe = null;
     setTargetLiveState("idle", "");
+    refreshSpecTargetNotice();
     return;
   }
   setTargetLiveState("checking", "Checking target reachability");
@@ -560,12 +617,16 @@ async function probeTargetReachability(raw) {
     if (seq !== targetProbeSeq) return;
     const wanted = normalizeTargetUrl(raw);
     const targets = Array.isArray(data.targets) ? data.targets : [];
-    const reachable = targets.some((t) => normalizeTargetUrl(t.url) === wanted);
-    if (reachable) setTargetLiveState("ok", `Target ${wanted} is reachable`);
+    const matched = targets.find((t) => normalizeTargetUrl(t.url) === wanted) || null;
+    state.targetProbe = matched;
+    if (matched) setTargetLiveState("ok", `Target ${wanted} is reachable`);
     else setTargetLiveState("error", `Target ${wanted} did not respond`);
+    refreshSpecTargetNotice();
   } catch (err) {
     if (seq !== targetProbeSeq) return;
+    state.targetProbe = null;
     setTargetLiveState("error", err.message || "Target is unreachable");
+    refreshSpecTargetNotice();
   }
 }
 
@@ -1349,11 +1410,13 @@ async function parseCurrentSpec() {
     state.endpoints = data.endpoints;
     state.specTitle = data.api_title || "";
     state.specServers = Array.isArray(data.servers) ? data.servers : [];
+    state.specPaths = data.endpoints.map((e) => e.path);
     state.selectedEndpoints = new Set(data.endpoints.map((e) => e.key));
     $("kpi-endpoints").textContent = String(data.endpoints.length);
     $("telemetry-detail").textContent = `Parsed ${data.endpoints.length} endpoints in ${data.parse_ms} ms`;
     const count = data.endpoints.length;
     setSpecStatus("ok", `Parsed \u00b7 ${count} endpoint${count === 1 ? "" : "s"}`);
+    refreshSpecTargetNotice();
     flashParseFeedback();
     renderAttackSurface();
     return data;
@@ -1407,8 +1470,10 @@ async function runAudit() {
     state.endpoints = data.endpoints;
     state.specTitle = data.api_title || "";
     state.specServers = Array.isArray(data.servers) ? data.servers : [];
+    state.specPaths = data.endpoints.map((e) => e.path);
     state.selectedEndpoints = new Set(data.endpoints.map((e) => e.key));
     state.selectedFindingIdx = 0;
+    refreshSpecTargetNotice();
 
     const statusEl = $("kpi-status");
     statusEl.textContent = formatStatusLabel(data.summary.status);

@@ -22,6 +22,14 @@ Use this file to coordinate work across multiple AI agents or sessions without s
 
 ## Handoff Notes
 
+### 2026-12-09 — Pre-scan spec/target compatibility notice
+- **Why**: users could parse a spec, select endpoints, and only discover a spec/target mismatch after paying for a full scan.
+- **Backend**: `probe_local_targets()` now returns the target's advertised `advertised_title` and `advertised_paths` (from `/openapi.json`) alongside `name`/`live`; targets that do not advertise a spec still fall back to root-name detection.
+- **UI**: when a target probe matches the entered URL, `app.js` compares the advertised title/path set with the loaded spec. It shows an inline caution in the spec card (`#spec-target-notice`) if titles differ or fewer than 50% of spec paths exist in the target's advertised spec. The notice clears when the target/spec matches and for targets without an advertised spec.
+- **Fallback**: the post-scan 404-ratio warning from the previous fix remains for targets that do not serve an OpenAPI document.
+- **Verified with Chromium**: vuln_api spec + `:6940` shows `Target advertises "Vulnerable E-Commerce API", loaded spec is "AutoDIT Vulnerable & Hardened Test API". 3 of 7 spec paths (43%) match...`; switching the target to `:5050` hides it.
+- **Checks**: `pytest tests/test_ui_server.py -q` passed; scoped `ruff`/`mypy` clean.
+
 ### 2026-12-09 — Fixed partial spec-mismatch false positives
 - **Symptom**: loading `vuln_api/openapi.yaml` while targeting the e-commerce demo on `:6940` produced 10 findings and no mismatch warning, because the two APIs share `/api/v1/health`, `/api/v1/users/{user_id}`, and `/api/v1/admin/dashboard`.
 - **Root causes & fixes**:

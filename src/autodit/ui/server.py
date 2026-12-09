@@ -57,9 +57,18 @@ _DEFAULT_PROBE_TARGETS = (
 _HTML_TITLE_RE = re.compile(r"<title[^>]*>([^<]+)</title>", re.IGNORECASE)
 
 
-def _detect_api_name(session: requests.Session, base_url: str, timeout: float = 0.2) -> str | None:
-    """Probe loopback target for OpenAPI title or root service name; return None if unreachable."""
+def _probe_target(
+    session: requests.Session, base_url: str, timeout: float = 0.2
+) -> dict[str, Any] | None:
+    """Probe a loopback target for advertised OpenAPI metadata or a root service name.
+
+    Returns ``None`` when the target is unreachable. When the target advertises an
+    OpenAPI document at ``/openapi.json`` the response also includes its title and
+    path list so the console can warn about a spec/target mismatch before scanning.
+    """
     clean_base = base_url.rstrip("/")
+    advertised_title: str | None = None
+    advertised_paths: list[str] = []
     try:
         spec_resp = session.get(f"{clean_base}/openapi.json", timeout=timeout)
         if spec_resp.status_code == 200:
@@ -69,28 +78,39 @@ def _detect_api_name(session: requests.Session, base_url: str, timeout: float = 
                 if isinstance(info, dict) and isinstance(info.get("title"), str):
                     title = info["title"].strip()
                     if title:
-                        return title
+                        advertised_title = title
+                paths = payload.get("paths")
+                if isinstance(paths, dict):
+                    advertised_paths = sorted(str(path) for path in paths)[:200]
     except (requests.RequestException, ValueError):
         pass
 
-    try:
-        root_resp = session.get(f"{clean_base}/", timeout=timeout)
-    except requests.RequestException:
-        return None
+    name = advertised_title
+    if not name:
+        try:
+            root_resp = session.get(f"{clean_base}/", timeout=timeout)
+        except requests.RequestException:
+            return None
 
-    try:
-        body = root_resp.json()
-        if isinstance(body, dict):
-            for key in ("title", "name", "service", "app", "message"):
-                val = body.get(key)
-                if isinstance(val, str) and val.strip():
-                    return val.strip()[:48]
-    except ValueError:
-        match = _HTML_TITLE_RE.search(root_resp.text[:1024])
-        if match:
-            return match.group(1).strip()[:48]
+        name = ""
+        try:
+            body = root_resp.json()
+            if isinstance(body, dict):
+                for key in ("title", "name", "service", "app", "message"):
+                    val = body.get(key)
+                    if isinstance(val, str) and val.strip():
+                        name = val.strip()[:48]
+                        break
+        except ValueError:
+            match = _HTML_TITLE_RE.search(root_resp.text[:1024])
+            if match:
+                name = match.group(1).strip()[:48]
 
-    return ""
+    return {
+        "name": name,
+        "advertised_title": advertised_title,
+        "advertised_paths": advertised_paths,
+    }
 
 
 def probe_local_targets(extra_target: str | None = None) -> list[dict[str, Any]]:
@@ -105,9 +125,9 @@ def probe_local_targets(extra_target: str | None = None) -> list[dict[str, Any]]
     with requests.Session() as session:
         session.trust_env = False
         for url in candidates:
-            name = _detect_api_name(session, url)
-            if name is not None:
-                results.append({"url": url, "name": name, "live": True})
+            info = _probe_target(session, url)
+            if info is not None:
+                results.append({"url": url, "live": True, **info})
     return results
 
 

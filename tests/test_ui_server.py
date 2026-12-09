@@ -234,6 +234,8 @@ def test_ui_target_probe_and_spec_metadata(ui_base_url: str, vuln_api_url: str) 
         assert len(matched) == 1
         assert matched[0]["live"] is True
         assert "AutoDIT" in matched[0]["name"]
+        assert "AutoDIT" in matched[0]["advertised_title"]
+        assert "/api/v1/health" in matched[0]["advertised_paths"]
 
         preset = client.get(f"{ui_base_url}/api/presets/vuln-api", timeout=2.0).json()
         assert "AutoDIT" in preset["api_title"]
