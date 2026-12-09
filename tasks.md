@@ -258,7 +258,7 @@
 ### `[P4-13]` Command palette (Cmd/Ctrl+K) for quick actions
 - **Status**: `[x]` Done
 - **Files**: `src/autodit/ui/static/index.html`, `src/autodit/ui/static/styles.css`, `src/autodit/ui/static/app.js`
-- **Notes**: Searchable palette with arrow-key navigation, Enter to run, Esc to close. Actions include run/inspect spec, edit spec, load preset, switch tabs, share view, theme toggle, advanced-panel toggle, and the five export formats (disabled until a scan exists).
+- **Notes**: Searchable palette with arrow-key navigation, Enter to run, Esc to close. Actions include run/parse spec, edit spec, load preset, switch tabs, share view, theme toggle, advanced-panel toggle, and the five export formats (disabled until a scan exists).
 
 ### `[P4-14]` Allow `--host 0.0.0.0` flag for UI server (with warning)
 - **Status**: `[x]` Done

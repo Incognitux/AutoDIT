@@ -395,27 +395,27 @@ function setSpecStatus(kind, message) {
   statusEl.title = message;
 }
 
-let inspectFlashTimer = 0;
-let inspectLabelTimer = 0;
+let parseFlashTimer = 0;
+let parseLabelTimer = 0;
 
-function flashInspectFeedback() {
+function flashParseFeedback() {
   const statusEl = $("spec-status");
   if (statusEl) {
     statusEl.classList.remove("is-flash");
     void statusEl.offsetWidth;
     statusEl.classList.add("is-flash");
-    window.clearTimeout(inspectFlashTimer);
-    inspectFlashTimer = window.setTimeout(() => statusEl.classList.remove("is-flash"), 1000);
+    window.clearTimeout(parseFlashTimer);
+    parseFlashTimer = window.setTimeout(() => statusEl.classList.remove("is-flash"), 1000);
   }
 
   const btn = $("btn-inspect");
   const label = $("btn-inspect-label");
   if (btn && label) {
-    window.clearTimeout(inspectLabelTimer);
-    label.textContent = "Inspected";
+    window.clearTimeout(parseLabelTimer);
+    label.textContent = "Parsed";
     btn.classList.add("is-success");
-    inspectLabelTimer = window.setTimeout(() => {
-      label.textContent = "Inspect";
+    parseLabelTimer = window.setTimeout(() => {
+      label.textContent = "Parse spec";
       btn.classList.remove("is-success");
     }, 1200);
   }
@@ -515,7 +515,7 @@ async function saveSpecModal() {
   saveBtn.disabled = true;
   showModalError("");
   try {
-    await inspectCurrentSpec();
+    await parseCurrentSpec();
     closeSpecModal({ restore: false });
   } catch (err) {
     showModalError(err.message);
@@ -1090,7 +1090,7 @@ function renderAttackSurface() {
     td.appendChild(
       buildEmptyState(
         "No endpoints mapped yet",
-        "Load or paste an OpenAPI 3.x spec, then Inspect it to map the attack surface.",
+        "Load or paste an OpenAPI 3.x spec, then Parse spec to map the attack surface.",
         "surface"
       )
     );
@@ -1329,7 +1329,7 @@ async function apiJson(url, options) {
   return data;
 }
 
-async function inspectCurrentSpec() {
+async function parseCurrentSpec() {
   const specContent = $("spec-content").value.trim();
   if (!specContent) {
     const msg = "Provide an OpenAPI specification or load the vuln_api preset first";
@@ -1354,7 +1354,7 @@ async function inspectCurrentSpec() {
     $("telemetry-detail").textContent = `Parsed ${data.endpoints.length} endpoints in ${data.parse_ms} ms`;
     const count = data.endpoints.length;
     setSpecStatus("ok", `Parsed \u00b7 ${count} endpoint${count === 1 ? "" : "s"}`);
-    flashInspectFeedback();
+    flashParseFeedback();
     renderAttackSurface();
     return data;
   } catch (err) {
@@ -1463,7 +1463,7 @@ async function loadDemoPreset() {
   $("spec-content").value = data.spec_content;
   $("target-url").value = data.target_url;
   scheduleTargetProbe();
-  await inspectCurrentSpec();
+  await parseCurrentSpec();
 }
 
 function isTextEntry(el) {
@@ -1710,10 +1710,10 @@ function getPaletteActions() {
       run: openSpecModal,
     },
     {
-      label: "Inspect loaded spec",
+      label: "Parse loaded spec",
       hint: "Spec",
       keywords: "parse inspect validate spec",
-      run: () => inspectCurrentSpec().catch((err) => showAlert(err.message)),
+      run: () => parseCurrentSpec().catch((err) => showAlert(err.message)),
     },
     {
       label: "Load vuln_api demo preset",
@@ -2010,7 +2010,7 @@ $("allow-remote").addEventListener("change", updateGuardPills);
 $("allow-state").addEventListener("change", updateGuardPills);
 $("rate-burst").addEventListener("input", updateGuardPills);
 $("btn-demo").addEventListener("click", () => loadDemoPreset().catch((e) => showAlert(e.message)));
-$("btn-inspect").addEventListener("click", () => inspectCurrentSpec().catch((e) => showAlert(e.message)));
+$("btn-inspect").addEventListener("click", () => parseCurrentSpec().catch((e) => showAlert(e.message)));
 $("btn-edit-spec").addEventListener("click", openSpecModal);
 $("btn-spec-cancel").addEventListener("click", () => closeSpecModal({ restore: true }));
 $("btn-spec-close").addEventListener("click", () => closeSpecModal({ restore: true }));
@@ -2108,7 +2108,7 @@ $("spec-file").addEventListener("change", async (ev) => {
   $("spec-filename").title = file.name;
   $("spec-content").value = await file.text();
   ev.target.value = "";
-  inspectCurrentSpec().catch((e) => showAlert(e.message));
+  parseCurrentSpec().catch((e) => showAlert(e.message));
 });
 
 document.querySelectorAll(".tab").forEach((btn) => {
