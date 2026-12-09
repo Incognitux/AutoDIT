@@ -27,6 +27,8 @@ def execute_scan(endpoints: list[Endpoint], config: ScanConfig) -> ScanResult:
     sorted_endpoints = sorted(endpoints, key=lambda ep: (ep.path, ep.method))
 
     warnings: list[str] = []
+    probed_endpoints = 0
+    missing_endpoints = 0
     with SafeHttpClient(allow_remote=config.allow_remote, timeout=config.timeout) as client:
         for endpoint in sorted_endpoints:
             if (
@@ -34,6 +36,7 @@ def execute_scan(endpoints: list[Endpoint], config: ScanConfig) -> ScanResult:
                 and endpoint.method.upper() in STATE_CHANGING_METHODS
             ):
                 continue
+            statuses_before = len(client.observed_statuses)
             for check in checks:
                 if (
                     config.enabled_checks is not None
@@ -57,9 +60,22 @@ def execute_scan(endpoints: list[Endpoint], config: ScanConfig) -> ScanResult:
                     checks_succeeded += 1
                     all_findings.extend(findings)
 
-        if client.observed_statuses and all(code == 404 for code in client.observed_statuses):
+            new_statuses = client.observed_statuses[statuses_before:]
+            if new_statuses:
+                probed_endpoints += 1
+                if all(code == 404 for code in new_statuses):
+                    missing_endpoints += 1
+
+        if probed_endpoints and missing_endpoints * 2 >= probed_endpoints:
+            if missing_endpoints == probed_endpoints:
+                detail = f"all {probed_endpoints} probed endpoints returned HTTP 404"
+            else:
+                detail = (
+                    f"{missing_endpoints} of {probed_endpoints} probed endpoints returned HTTP 404"
+                )
             warnings.append(
-                "Loaded OpenAPI spec does not match target: all probed endpoints returned HTTP 404."
+                f"Loaded OpenAPI spec does not match target: {detail}. "
+                "Findings from overlapping routes may be unreliable."
             )
 
     return ScanResult(

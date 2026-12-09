@@ -62,3 +62,12 @@ def test_cors_negative_on_allowlisted_or_public_wildcard_without_credentials() -
         resp = _mock_response(200, safe_headers)
         with patch("autodit.scanner.http_client.requests.Session.request", return_value=resp):
             assert CorsCheck().run(endpoint, config) == []
+
+
+def test_cors_ignores_missing_routes() -> None:
+    endpoint = Endpoint(method="GET", path="/api/v1/missing")
+    config = ScanConfig(target_url="http://127.0.0.1:5050")
+    resp = _mock_response(404, {"Access-Control-Allow-Origin": UNTRUSTED_ORIGIN})
+
+    with patch("autodit.scanner.http_client.requests.Session.request", return_value=resp):
+        assert CorsCheck().run(endpoint, config) == []

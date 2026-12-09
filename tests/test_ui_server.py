@@ -282,3 +282,26 @@ def test_ui_target_probe_and_spec_metadata(ui_base_url: str, vuln_api_url: str) 
         assert any(
             "Loaded OpenAPI spec does not match target" in w for w in mismatch_data["warnings"]
         )
+
+        partial_mismatch_resp = client.post(
+            f"{ui_base_url}/api/scan",
+            json={
+                "spec_content": (
+                    "openapi: 3.0.3\n"
+                    "info:\n  title: Partially Unrelated API\n  version: 1.0.0\n"
+                    "paths:\n"
+                    "  /api/v1/health:\n    get:\n      responses:\n        '200':\n          description: OK\n"
+                    "  /nonexistent/route/three:\n    get:\n      responses:\n        '200':\n          description: OK\n"
+                ),
+                "spec_filename": "partial.yaml",
+                "target_url": vuln_api_url,
+                "rate_burst": 2,
+            },
+            timeout=5.0,
+        )
+        assert partial_mismatch_resp.status_code == 200
+        partial_data = partial_mismatch_resp.json()
+        assert any(
+            "Loaded OpenAPI spec does not match target" in w and "1 of 2" in w
+            for w in partial_data["warnings"]
+        )

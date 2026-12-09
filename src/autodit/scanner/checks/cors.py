@@ -50,6 +50,10 @@ class CorsCheck(BaseCheck):
         if not isinstance(raw_headers, Mapping):
             return findings
 
+        # A 404 means the route does not exist, so its CORS headers are irrelevant.
+        if response.status_code == 404:
+            return findings
+
         lowered_headers = {str(k).lower(): str(v).strip() for k, v in raw_headers.items()}
         acao = lowered_headers.get("access-control-allow-origin", "")
         acac = lowered_headers.get("access-control-allow-credentials", "").lower()

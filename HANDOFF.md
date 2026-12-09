@@ -22,6 +22,18 @@ Use this file to coordinate work across multiple AI agents or sessions without s
 
 ## Handoff Notes
 
+### 2026-12-09 — Fixed partial spec-mismatch false positives
+- **Symptom**: loading `vuln_api/openapi.yaml` while targeting the e-commerce demo on `:6940` produced 10 findings and no mismatch warning, because the two APIs share `/api/v1/health`, `/api/v1/users/{user_id}`, and `/api/v1/admin/dashboard`.
+- **Root causes & fixes**:
+  - `CORS-001` evaluated CORS headers on HTTP 404 responses, so nonexistent routes still reported findings. It now returns no finding for 404 (a missing route has no CORS policy).
+  - `engine.execute_scan()` only warned when **every** observed status was 404. It now classifies each endpoint as missing when all of its requests returned 404 and warns when **at least half** of probed endpoints are missing, including the ratio in the message; wording flags overlapping-route findings as unreliable.
+  - UI spec status now reads "Spec mismatch · some routes did not respond" instead of assuming all routes 404'd.
+- **Reproduction result after fix** (vuln_api spec vs e-commerce on `:6940`): warning `3 of 5 probed endpoints returned HTTP 404`; CORS findings for the nonexistent hardened routes are gone (10 -> 7 findings).
+- **Checks observed**:
+  - `pytest tests/test_cors.py tests/test_scan_hardened.py tests/test_scan_vulnerable.py tests/test_ui_server.py -q`: **16 passed**.
+  - `ruff check` + `format --check` on touched files: clean; `mypy src`: clean.
+  - New regression tests: CORS ignores 404; partial mismatch (1 of 2) raises the warning.
+
 ### 2026-12-08 — Completed `P4-5`..`P4-14` and `P4-7` (Web Console UX backlog)
 - **Completed**:
   - **P4-5/6**: severity chips show live counts; `SafeHttpClient.requests_sent` (wire requests incl. redirects) flows through `ScanResult` -> `telemetry.requests_sent` -> `#kpi-requests`.

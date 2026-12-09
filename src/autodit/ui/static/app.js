@@ -1432,7 +1432,7 @@ async function runAudit() {
       setSpecStatus("error", summarizeStatusError(firstErr));
     } else if (Array.isArray(data.warnings) && data.warnings.length > 0) {
       showAlert(data.warnings[0], "warn");
-      setSpecStatus("error", "Spec mismatch \u00b7 all routes returned 404");
+      setSpecStatus("error", "Spec mismatch \u00b7 some routes did not respond");
     } else {
       const count = data.endpoints.length;
       setSpecStatus("ok", `Parsed \u00b7 ${count} endpoint${count === 1 ? "" : "s"}`);
