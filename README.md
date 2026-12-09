@@ -185,7 +185,7 @@ autodit scan <SPEC> [OPTIONS]
      privilege: low
      token: "<low-priv-jwt>"
    - name: alt_user
-     privilege: user
+     privilege: alt_user
      token: "<other-user-jwt>"
    - name: admin
      privilege: high
@@ -195,6 +195,9 @@ autodit scan <SPEC> [OPTIONS]
    ```bash
    autodit scan openapi.yaml --target http://127.0.0.1:5050 --roles-file roles.yaml
    ```
+
+   See [docs/multi-role-testing.md](docs/multi-role-testing.md) for how each role is used and which
+   findings it drives.
 
 4. **CI/CD or pre-commit gate:**
    ```bash
