@@ -7,22 +7,20 @@ data sanitization, security headers, and input validation.
 When scanned with AutoDIT, this should produce ZERO findings.
 """
 
-import time
-import hashlib
 import secrets
-from typing import Optional
-from fastapi import FastAPI, Request, Header, HTTPException, Depends
+import time
+
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
-from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from pydantic import BaseModel, Field, HttpUrl
-from fastapi import Query
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from pydantic import BaseModel, Field
 from starlette.middleware.base import BaseHTTPMiddleware
 
 app = FastAPI(
     title="Hardened E-Commerce API",
     version="1.0.0",
     description="Hardened e-commerce API with proper security controls. "
-                "Designed to produce ZERO AutoDIT findings.",
+    "Designed to produce ZERO AutoDIT findings.",
 )
 
 # Mock databases (same data, but properly protected)
@@ -73,15 +71,63 @@ USERS_DB = {
 }
 
 PRODUCTS_DB = {
-    101: {"id": 101, "name": "Laptop Pro 15", "price": 1299.99, "stock": 50, "internal_sku": "SKU-LP15-001", "supplier_cost": 800.00},
-    102: {"id": 102, "name": "Wireless Mouse", "price": 29.99, "stock": 200, "internal_sku": "SKU-WM-002", "supplier_cost": 12.00},
-    103: {"id": 103, "name": "Mechanical Keyboard", "price": 149.99, "stock": 75, "internal_sku": "SKU-MK-003", "supplier_cost": 85.00},
+    101: {
+        "id": 101,
+        "name": "Laptop Pro 15",
+        "price": 1299.99,
+        "stock": 50,
+        "internal_sku": "SKU-LP15-001",
+        "supplier_cost": 800.00,
+    },
+    102: {
+        "id": 102,
+        "name": "Wireless Mouse",
+        "price": 29.99,
+        "stock": 200,
+        "internal_sku": "SKU-WM-002",
+        "supplier_cost": 12.00,
+    },
+    103: {
+        "id": 103,
+        "name": "Mechanical Keyboard",
+        "price": 149.99,
+        "stock": 75,
+        "internal_sku": "SKU-MK-003",
+        "supplier_cost": 85.00,
+    },
 }
 
 ORDERS_DB = {
-    1: {"id": 1, "user_id": 1, "product_id": 101, "quantity": 1, "total": 1299.99, "status": "shipped", "tracking": "TRK123456", "payment_token": "pi_1234567890abcdef"},
-    2: {"id": 2, "user_id": 1, "product_id": 102, "quantity": 2, "total": 59.98, "status": "delivered", "tracking": "TRK789012", "payment_token": "pi_0987654321fedcba"},
-    3: {"id": 3, "user_id": 2, "product_id": 103, "quantity": 1, "total": 149.99, "status": "processing", "tracking": None, "payment_token": "pi_1122334455aabbcc"},
+    1: {
+        "id": 1,
+        "user_id": 1,
+        "product_id": 101,
+        "quantity": 1,
+        "total": 1299.99,
+        "status": "shipped",
+        "tracking": "TRK123456",
+        "payment_token": "pi_1234567890abcdef",
+    },
+    2: {
+        "id": 2,
+        "user_id": 1,
+        "product_id": 102,
+        "quantity": 2,
+        "total": 59.98,
+        "status": "delivered",
+        "tracking": "TRK789012",
+        "payment_token": "pi_0987654321fedcba",
+    },
+    3: {
+        "id": 3,
+        "user_id": 2,
+        "product_id": 103,
+        "quantity": 1,
+        "total": 149.99,
+        "status": "processing",
+        "tracking": None,
+        "payment_token": "pi_1122334455aabbcc",
+    },
 }
 
 # In-memory token store (in production, use proper JWT with signing)
@@ -95,7 +141,7 @@ VALID_TOKENS = {
 RATE_LIMIT_MAX = 10
 RATE_LIMIT_WINDOW_S = 60.0
 LOGIN_ATTEMPTS = {}  # ip -> [timestamps]
-API_ATTEMPTS = {}    # ip -> [timestamps]
+API_ATTEMPTS = {}  # ip -> [timestamps]
 
 # Trusted origins for CORS
 TRUSTED_ORIGINS = [
@@ -121,6 +167,7 @@ HSTS_HEADER = {"Strict-Transport-Security": "max-age=31536000; includeSubDomains
 # ============================================================
 # Middleware
 # ============================================================
+
 
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
     """Add security headers to all responses."""
@@ -164,7 +211,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
                     "X-RateLimit-Limit": str(self.max_requests),
                     "X-RateLimit-Remaining": "0",
                     "X-RateLimit-Reset": str(int(now + self.window_seconds)),
-                }
+                },
             )
 
         self.requests[client_ip].append(now)
@@ -219,9 +266,12 @@ app.add_middleware(CORSMiddleware)
 # ============================================================
 
 security = HTTPBearer(auto_error=False)
+_SECURITY_DEP = Depends(security)
 
 
-async def get_current_user(credentials: Optional[HTTPAuthorizationCredentials] = Depends(security)) -> dict:
+async def get_current_user(
+    credentials: HTTPAuthorizationCredentials | None = _SECURITY_DEP,
+) -> dict:
     """Validate Bearer token and return user context."""
     if not credentials:
         raise HTTPException(
@@ -243,11 +293,17 @@ async def get_current_user(credentials: Optional[HTTPAuthorizationCredentials] =
     return user
 
 
-async def require_admin(user: dict = Depends(get_current_user)) -> dict:
+_CURRENT_USER_DEP = Depends(get_current_user)
+
+
+async def require_admin(user: dict = _CURRENT_USER_DEP) -> dict:
     """Require admin role."""
     if user.get("role") != "admin":
         raise HTTPException(status_code=403, detail="Admin access required")
     return user
+
+
+_ADMIN_DEP = Depends(require_admin)
 
 
 def require_owner_or_admin(user: dict, resource_user_id: int) -> None:
@@ -260,7 +316,10 @@ def require_owner_or_admin(user: dict, resource_user_id: int) -> None:
 # Rate Limiting Helpers (for specific endpoints)
 # ============================================================
 
-def check_rate_limit(identifier: str, max_requests: int = RATE_LIMIT_MAX, window: float = RATE_LIMIT_WINDOW_S) -> tuple[bool, dict]:
+
+def check_rate_limit(
+    identifier: str, max_requests: int = RATE_LIMIT_MAX, window: float = RATE_LIMIT_WINDOW_S
+) -> tuple[bool, dict]:
     """Check rate limit for a specific identifier (IP, user_id, etc.). Returns (allowed, headers)."""
     now = time.time()
     cutoff = now - window
@@ -292,6 +351,7 @@ def check_rate_limit(identifier: str, max_requests: int = RATE_LIMIT_MAX, window
 # Pydantic Models (Strict Validation)
 # ============================================================
 
+
 class LoginRequest(BaseModel):
     username: str = Field(..., min_length=1, max_length=50)
     password: str = Field(..., min_length=1, max_length=100)
@@ -312,14 +372,15 @@ class OrderRequest(BaseModel):
 
 class SearchRequest(BaseModel):
     q: str = Field(..., min_length=1, max_length=100)
-    filter: Optional[str] = Field(None, max_length=50, pattern=r"^[a-zA-Z0-9_-]*$")
-    sort: Optional[str] = Field(None, pattern=r"^(name|price|stock)$")  # Enum-like restriction
-    limit: Optional[int] = Field(None, ge=1, le=50)  # BOUNDED!
+    filter: str | None = Field(None, max_length=50, pattern=r"^[a-zA-Z0-9_-]*$")
+    sort: str | None = Field(None, pattern=r"^(name|price|stock)$")  # Enum-like restriction
+    limit: int | None = Field(None, ge=1, le=50)  # BOUNDED!
 
 
 # ============================================================
 # Data Sanitization Helpers
 # ============================================================
+
 
 def sanitize_user(user: dict, include_sensitive: bool = False) -> dict:
     """Return only safe user fields. Never expose sensitive data."""
@@ -365,6 +426,7 @@ def sanitize_order(order: dict, include_payment: bool = False) -> dict:
 # Public Routes
 # ============================================================
 
+
 @app.get("/api/v1/health")
 def health_check():
     """Health check - public, benign."""
@@ -389,6 +451,7 @@ def get_product(product_id: int):
 # ============================================================
 # Auth Routes (Rate Limited)
 # ============================================================
+
 
 @app.post("/api/v1/auth/register")
 def register(user_data: RegisterRequest, request: Request):
@@ -439,7 +502,9 @@ def login(credentials: LoginRequest, request: Request):
     for u in USERS_DB.values():
         if u["username"] == credentials.username:
             # In production, use proper password verification (bcrypt)
-            if credentials.password == "password123" or (credentials.username == "admin" and credentials.password == "admin123"):
+            if credentials.password == "password123" or (
+                credentials.username == "admin" and credentials.password == "admin123"
+            ):
                 user = u
             break
 
@@ -452,13 +517,14 @@ def login(credentials: LoginRequest, request: Request):
 
     # Generate mock token (in production, use signed JWT)
     token = f"{user['username']}_token_{secrets.token_urlsafe(16)}"
-    VALID_TOKENS[token] = {"user_id": user["id"], "role": user["role"], "username": user["username"]}
+    VALID_TOKENS[token] = {
+        "user_id": user["id"],
+        "role": user["role"],
+        "username": user["username"],
+    }
 
     return JSONResponse(
-        content={
-            "token": token,
-            "user": sanitize_user(user)
-        },
+        content={"token": token, "user": sanitize_user(user)},
         headers=rate_headers,
     )
 
@@ -467,8 +533,9 @@ def login(credentials: LoginRequest, request: Request):
 # Protected Routes (Require Authentication)
 # ============================================================
 
+
 @app.get("/api/v1/users/me")
-def get_my_profile(user: dict = Depends(get_current_user)):
+def get_my_profile(user: dict = _CURRENT_USER_DEP):
     """Get authenticated user's own profile - SANITIZED."""
     user_data = USERS_DB.get(user["user_id"])
     if not user_data:
@@ -477,7 +544,7 @@ def get_my_profile(user: dict = Depends(get_current_user)):
 
 
 @app.get("/api/v1/users/{user_id}")
-def get_user_profile(user_id: int, user: dict = Depends(get_current_user)):
+def get_user_profile(user_id: int, user: dict = _CURRENT_USER_DEP):
     """
     SECURED: Authorization check - users can only view their own profile,
     admins can view any. Returns SANITIZED data only.
@@ -503,7 +570,7 @@ def get_user_profile(user_id: int, user: dict = Depends(get_current_user)):
 
 
 @app.get("/api/v1/users/{user_id}/orders")
-def get_user_orders(user_id: int, user: dict = Depends(get_current_user)):
+def get_user_orders(user_id: int, user: dict = _CURRENT_USER_DEP):
     """SECURED: Users can only see their own orders. Admins can see all."""
     require_owner_or_admin(user, user_id)
 
@@ -512,7 +579,7 @@ def get_user_orders(user_id: int, user: dict = Depends(get_current_user)):
         return JSONResponse(status_code=404, content={"error": "No orders found"})
 
     # Include payment token only for owner/admin
-    include_payment = (user["role"] == "admin" or user["user_id"] == user_id)
+    include_payment = user["role"] == "admin" or user["user_id"] == user_id
     return {"orders": [sanitize_order(o, include_payment) for o in user_orders]}
 
 
@@ -520,8 +587,9 @@ def get_user_orders(user_id: int, user: dict = Depends(get_current_user)):
 # Admin Routes (Require Admin Role)
 # ============================================================
 
+
 @app.get("/api/v1/admin/dashboard")
-def admin_dashboard(user: dict = Depends(require_admin)):
+def admin_dashboard(user: dict = _ADMIN_DEP):
     """SECURED: Admin only, returns aggregated stats (no raw user data)."""
     return {
         "message": "Welcome to the admin dashboard",
@@ -536,13 +604,13 @@ def admin_dashboard(user: dict = Depends(require_admin)):
 
 
 @app.get("/api/v1/admin/users")
-def admin_list_users(user: dict = Depends(require_admin)):
+def admin_list_users(user: dict = _ADMIN_DEP):
     """SECURED: Admin only, returns SANITIZED user list."""
     return {"users": [sanitize_user(u) for u in USERS_DB.values()]}
 
 
 @app.delete("/api/v1/admin/users/{user_id}")
-def admin_delete_user(user_id: int, user: dict = Depends(require_admin)):
+def admin_delete_user(user_id: int, user: dict = _ADMIN_DEP):
     """SECURED: Admin only, state-changing but authorized."""
     if user_id not in USERS_DB:
         return JSONResponse(status_code=404, content={"error": "User not found"})
@@ -557,6 +625,7 @@ def admin_delete_user(user_id: int, user: dict = Depends(require_admin)):
 # ============================================================
 # Product Details (Schema-Compliant)
 # ============================================================
+
 
 @app.get("/api/v1/products/{product_id}/details")
 def get_product_details(product_id: int):
@@ -579,8 +648,9 @@ def get_product_details(product_id: int):
 # Orders (Schema-Compliant)
 # ============================================================
 
+
 @app.get("/api/v1/orders/{order_id}")
-def get_order(order_id: int, user: dict = Depends(get_current_user)):
+def get_order(order_id: int, user: dict = _CURRENT_USER_DEP):
     """SECURED: Authorization check, schema-compliant response."""
     order = ORDERS_DB.get(order_id)
     if not order:
@@ -589,7 +659,7 @@ def get_order(order_id: int, user: dict = Depends(get_current_user)):
     require_owner_or_admin(user, order["user_id"])
 
     # Return schema-compliant fields only
-    include_payment = (user["role"] == "admin" or user["user_id"] == order["user_id"])
+    include_payment = user["role"] == "admin" or user["user_id"] == order["user_id"]
     return sanitize_order(order, include_payment)
 
 
@@ -597,12 +667,13 @@ def get_order(order_id: int, user: dict = Depends(get_current_user)):
 # Search (Strict Input Validation)
 # ============================================================
 
+
 @app.get("/api/v1/search")
 def search_products(
     q: str = Query(..., min_length=1, max_length=100),
-    filter: Optional[str] = Query(None, max_length=50, pattern=r"^[a-zA-Z0-9_-]*$"),
-    sort: Optional[str] = Query(None, pattern=r"^(name|price|stock)$"),
-    limit: Optional[int] = Query(None, ge=1, le=50),  # BOUNDED!
+    filter: str | None = Query(None, max_length=50, pattern=r"^[a-zA-Z0-9_-]*$"),
+    sort: str | None = Query(None, pattern=r"^(name|price|stock)$"),
+    limit: int | None = Query(None, ge=1, le=50),  # BOUNDED!
 ):
     """SECURED: All parameters strictly validated via FastAPI + Pydantic."""
     results = [sanitize_product(p) for p in PRODUCTS_DB.values() if q.lower() in p["name"].lower()]
@@ -624,8 +695,9 @@ def search_products(
 # Create Order (Authorized + Validated)
 # ============================================================
 
+
 @app.post("/api/v1/orders")
-def create_order(order: OrderRequest, user: dict = Depends(get_current_user)):
+def create_order(order: OrderRequest, user: dict = _CURRENT_USER_DEP):
     """SECURED: Authenticated, validated, bounded inputs."""
     product = PRODUCTS_DB.get(order.product_id)
     if not product:
@@ -653,4 +725,5 @@ def create_order(order: OrderRequest, user: dict = Depends(get_current_user)):
 
 if __name__ == "__main__":
     import uvicorn
+
     uvicorn.run(app, host="127.0.0.1", port=6941)

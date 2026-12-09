@@ -1,0 +1,144 @@
+openapi: 3.0.3
+info:
+  title: Multi-Role Commerce & RBAC API
+  version: 1.2.0
+  description: Demonstrates root security, security:[] public overrides, BFLA admin routes, and BOLA parameterized routes.
+security:
+  - BearerAuth: []
+paths:
+  /api/v1/health:
+    get:
+      summary: Public health endpoint
+      security: []
+      responses:
+        "200":
+          description: Healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+  /api/v1/auth/login:
+    post:
+      summary: Authenticate user and issue token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                email:
+                  type: string
+                password:
+                  type: string
+      responses:
+        "200":
+          description: Authenticated session
+        "401":
+          description: Invalid credentials
+        "429":
+          description: Rate limited
+  /api/v1/orders/{order_id}:
+    parameters:
+      - name: order_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+    get:
+      summary: Fetch customer order (BOLA/IDOR target)
+      responses:
+        "200":
+          description: Order record
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+        "403":
+          description: Forbidden
+        "404":
+          description: Not found
+    delete:
+      summary: Cancel customer order (state-changing BOLA/BFLA target)
+      responses:
+        "204":
+          description: Order cancelled
+        "403":
+          description: Forbidden
+  /api/v1/tenants/{tenant_uuid}/invoices:
+    get:
+      summary: List tenant invoices by UUID
+      parameters:
+        - name: tenant_uuid
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Invoice list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    invoice_id:
+                      type: string
+                    total_cents:
+                      type: integer
+  /api/v1/admin/users:
+    get:
+      summary: Admin user directory (BFLA target)
+      responses:
+        "200":
+          description: Full user roster
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/UserSummary"
+        "403":
+          description: Admin role required
+  /api/v1/admin/config:
+    put:
+      summary: Update system configuration (privileged state-changing route)
+      responses:
+        "200":
+          description: Configuration updated
+        "403":
+          description: Admin role required
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+  schemas:
+    Order:
+      type: object
+      properties:
+        id:
+          type: integer
+        owner_id:
+          type: integer
+        status:
+          type: string
+        total_cents:
+          type: integer
+    UserSummary:
+      type: object
+      properties:
+        id:
+          type: integer
+        username:
+          type: string
+        role:
+          type: string

@@ -122,15 +122,15 @@ AutoDIT is organized as a clean `src/` Python 3.11+ package (`src/autodit/`) spl
 
 ## 4. Comparison: AutoDIT (Measured) vs Existing DAST Scanners vs REST Fuzzers
 
-> **Verification note**: All AutoDIT numbers below were measured directly in this environment against the 7-endpoint `vuln_api` target. Third-party tools (OWASP ZAP, Burp Suite DAST, Nuclei, Schemathesis, EvoMaster, RESTler) were **not** executed locally; their columns describe documented architectural properties rather than local benchmark timings.
+> **Verification note**: All AutoDIT numbers below were measured directly in this environment against the 7-endpoint `vuln_api` target (see [BENCHMARKS_AND_COMPARISON.md](BENCHMARKS_AND_COMPARISON.md) for the full commercial tool comparison and memory/request breakdown). Third-party tools (OWASP ZAP, Burp Suite DAST, Nuclei, Schemathesis, EvoMaster, RESTler) were **not** executed locally; their columns describe documented architectural properties rather than local benchmark timings.
 
 | Dimension | **AutoDIT (Measured)** | **Traditional DAST Scanners** *(e.g., OWASP ZAP, Burp Suite DAST, Nuclei)* | **OpenAPI REST Fuzzers** *(e.g., Schemathesis, EvoMaster, Microsoft RESTler)* |
 |---|---|---|---|
 | **Core Mechanism** | 6 deterministic rule plugins + OpenAPI 3.x mapping + multi-role replay | Spidering/crawling + active attack-payload signatures (XSS, SQLi, etc.) | Property-based / evolutionary / stateful fuzzing with randomized or grammar payloads |
 | **Determinism & Reproducibility** | **100% deterministic**: identical findings & byte-identical MD/JSON/SARIF/HTML/PDF outputs | Architectural: varies with crawl order, timing, and dynamic heuristics | Architectural: varies across runs unless fixed RNG seeds & state resets are enforced |
 | **Configuration Overhead** | **0 required config files** (`4` core runtime PyPI deps + optional `[ui]` FastAPI/Uvicorn) | Medium–High (contexts, auth scripts, spider/proxy/exclusion policies) | Low–Medium (OpenAPI spec + fuzzing budgets, auth hooks, stateful tuning) |
-| **Measured Speed & Request Budget** | **0.97–1.11 s** CLI wall-clock (**78.7–210.5 ms** scan engine; **265.0 ms** UI `/api/scan`; **70–175** HTTP requests on 7 routes) | Architectural: broad active crawls typically run minutes to hours (staging/nightly) | Architectural: fuzzing campaigns typically send hundreds to 10,000+ generated requests |
-| **Codebase Footprint** | **28 Python files / 3,748 LOC** (`src/autodit/`) + **3 UI assets / 2,644 lines (~81.8 KiB)** | Heavy desktop/JVM/Docker runtimes or large template ecosystems | Dedicated fuzzing engines + test-generation harnesses |
+| **Measured Speed & Request Budget** | **1.26–1.71 s** CLI wall-clock (**120.9–358.2 ms** scan engine; **374.7 ms** UI `/api/scan`; **70–175** HTTP requests on 7 routes) | Architectural: broad active crawls typically run minutes to hours (staging/nightly) | Architectural: fuzzing campaigns typically send hundreds to 10,000+ generated requests |
+| **Codebase Footprint** | **28 Python files / 3,971 LOC** (`src/autodit/`) + **4 UI assets / 4,076 lines** | Heavy desktop/JVM/Docker runtimes or large template ecosystems | Dedicated fuzzing engines + test-generation harnesses |
 | **Broken Auth / BFLA / BOLA** | **Built-in (`AUTH-001`)**: replays unauth + `low`/`user`/`alt_user`/`admin` roles cleanly | Possible via manual auth scripts/extensions, rarely automatic out-of-the-box | Limited (primarily targets 500 crashes/schema violations unless custom stateful checks are written) |
 | **Excessive Data Exposure & Schema Diffing** | **Built-in (`DATA-001`)**: diffs JSON against OpenAPI schemas + Luhn, regex, Shannon entropy | Weak (mainly generic regexes; rarely diffs response keys against OpenAPI `properties`) | Checks response schema conformance (`status` / types), rarely detects PII/secrets inside valid strings |
 | **Input / Injection Fuzzing** | Static OpenAPI parameter validation (`INPUT-001`); **does not** send destructive/exploit payloads | **Strong**: sends active SQLi, XSS, SSRF, RCE, path-traversal exploit payloads | **Strong**: mutates inputs to trigger `500 Internal Server Error`, crashes, or state-machine bugs |
@@ -139,7 +139,7 @@ AutoDIT is organized as a clean `src/` Python 3.11+ package (`src/autodit/`) spl
 | **Primary Audience & Stage** | Developers & small teams at **commit / PR gate** | AppSec engineers on **staging / pre-release** | QA / security engineers hunting **edge-case crashes & 500s** |
 
 ### Honest Takeaway: Complementary, Not Mutually Exclusive
-- **Where AutoDIT wins**: ~1-second CLI execution (`0.97–1.11 s` end-to-end on 7 routes), sub-270ms warm UI scan (`265.0 ms` HTTP round-trip), zero config, byte-identical MD/JSON/SARIF/HTML/PDF outputs, and zero-false-positive verification (`0` findings on hardened routes).
+- **Where AutoDIT wins**: Sub-2-second CLI execution (`1.26–1.71 s` end-to-end on 7 routes), sub-400ms warm UI scan (`374.7 ms` HTTP round-trip), zero config, byte-identical MD/JSON/SARIF/HTML/PDF outputs, and zero-false-positive verification (`0` findings on hardened routes).
 - **Where traditional DAST & REST fuzzers still complement AutoDIT**: AutoDIT intentionally does not send destructive SQLi/XSS payloads, crawl browser DOMs, or run randomized state-machine fuzzing. Mature pipelines can run **AutoDIT on every PR** and schedule **Schemathesis / OWASP ZAP** in dedicated staging environments.
 
 ### Paid-Tier Capabilities Delivered at Zero License Cost
@@ -149,12 +149,12 @@ Many free/community scanners restrict users to manual GUI runs, unauthenticated 
 | Capability | Free / Community DAST & OSS Fuzzers *(Typical)* | Commercial / Paid API & Enterprise DAST Tiers *(Typical)* | **AutoDIT (Verified & Measured)** |
 |---|---|---|---|
 | **CI/CD Gate & Exit Codes** | Often manual CLI scripting or lacking partial-failure distinction | Built-in pipeline gating & pass/fail thresholds | **Built-in**: `--fail-on`, `.pre-commit-hooks.yaml`, `.github/workflows/ci.yml`, and distinct exit codes **`0`** (clean), **`1`** (threshold/input), **`2`** (scan fault) |
-| **GitHub Code Scanning (`SARIF`)** | Often requires paid tier or custom converters | Native SARIF / SIEM / PR annotation export | **Built-in**: deterministic **`--format sarif`** (SARIF v2.1.0, `1.059 s` CLI runtime on `vuln_api`) |
+| **GitHub Code Scanning (`SARIF`)** | Often requires paid tier or custom converters | Native SARIF / SIEM / PR annotation export | **Built-in**: deterministic **`--format sarif`** (SARIF v2.1.0, `1.363 s` CLI runtime on `vuln_api`) |
 | **Multi-Role Auth (BFLA / BOLA)** | Usually unauthenticated or requires brittle manual auth scripts | Automated multi-user / role-based access testing | **Built-in (`AUTH-001`)**: replays `anonymous`, `low`, `user`, `alt_user`, `high`, `admin` via CLI flags or `--roles-file` |
 | **OpenAPI Schema-vs-Response Diffing** | Rarely compares actual JSON keys against OpenAPI `200`/`201` schemas | API posture & sensitive-data leak detection | **Built-in (`DATA-001`)**: diffs JSON against `allOf`/`oneOf`/`anyOf` schemas + Luhn cards, SSN, bcrypt, API keys, mixed/hex Shannon entropy |
 | **Determinism & Alert Noise** | Stochastic crawl/fuzz ordering; high triage overhead | Policy tuning & deduplication dashboards | **100% deterministic**: byte-identical Markdown/JSON/SARIF/HTML/PDF outputs; **`0` findings** on `/api/v1/hardened/*` |
 | **Secret & PII Redaction** | Raw HTTP dumps often retain tokens/PII | Enterprise log scrubbing & compliance masking | **Built-in**: `sanitize_headers()` + `redact_secrets()` mask Bearer/Basic/Token/ApiKey, JWTs, bcrypt, SSNs, Luhn cards, and secret JSON keys |
-| **Cost & Infrastructure Footprint** | Free, but heavy JVM/Docker runtimes or slow crawls | Paid per-seat / per-endpoint SaaS or enterprise license | **`0` license cost**, **`4` core PyPI deps**, **`3,748` Python LOC**, **`0.97–1.11 s`** CLI runtime (`78.7–210.5 ms` engine) |
+| **Cost & Infrastructure Footprint** | Free, but heavy JVM/Docker runtimes or slow crawls | Paid per-seat / per-endpoint SaaS or enterprise license | **`0` license cost**, **`4` core PyPI deps**, **`3,971` Python LOC**, **`1.26–1.71 s`** CLI runtime (`120.9–358.2 ms` engine) |
 
 > **Summary**: *AutoDIT provides small dev teams with automated, multi-role, schema-aware, SARIF/HTML/PDF-ready CI security gating and a local security console in a lightweight Python engine that runs deterministically in ~1 second with zero configuration.*
 
@@ -170,24 +170,24 @@ All metrics below were directly observed in this session on `D:\AutoDIT` (Window
 
 | Benchmark Scenario | CLI / HTTP Wall-Clock | Scan Engine Time | Checks Run | Findings (`CRIT/HIGH/MED/LOW`) | Output Size |
 |---|---|---|---|---|---|
-| **Read-Only Default** (`--rate-burst 50`, Markdown) | `1.032 s` | `134.42 ms` | `22 / 22` | `6` (`0 / 3 / 3 / 0`) | `3,341 B` |
-| **Full Scan** (`--allow-state-changing`, burst `50`, JSON) | `1.093 s` | `210.47 ms` | `30 / 30` | `7` (`0 / 3 / 3 / 1`) | `5,408 B` |
-| **Full Scan** (`--allow-state-changing`, burst `50`, SARIF v2.1.0) | `1.059 s` | `210.47 ms` | `30 / 30` | `7` (`4` rules, `7` results) | `11,645 B` |
-| **Full Scan** (`--allow-state-changing`, burst `50`, HTML) | `1.112 s` | `210.47 ms` | `30 / 30` | `7` (`0 / 3 / 3 / 1`) | `14,361 B` |
-| **Full Scan** (`--allow-state-changing`, `--rate-burst 15`, JSON) | `0.971 s` | `78.65 ms` | `30 / 30` | `7` (`0 / 3 / 3 / 1`) | `5,408 B` |
-| **UI `/api/scan`** (`--allow-state-changing`, burst `50`) | `265.01 ms` *(warm round-trip)* | `241.93 ms` *(total `260.00 ms`)* | `30 / 30` | `7` (`0 / 3 / 3 / 1`) | JSON payload |
+| **Read-Only Default** (`--rate-burst 50`, Markdown) | `1.690 s` | `181.68 ms` | `22 / 22` | `6` (`0 / 3 / 3 / 0`) | `3,341 B` |
+| **Full Scan** (`--allow-state-changing`, burst `50`, JSON) | `1.258 s` | `358.20 ms` | `30 / 30` | `7` (`0 / 3 / 3 / 1`) | `5,408 B` |
+| **Full Scan** (`--allow-state-changing`, burst `50`, SARIF v2.1.0) | `1.363 s` | `358.20 ms` | `30 / 30` | `7` (`4` rules, `7` results) | `11,645 B` |
+| **Full Scan** (`--allow-state-changing`, burst `50`, HTML) | `1.706 s` | `358.20 ms` | `30 / 30` | `7` (`0 / 3 / 3 / 1`) | `14,361 B` |
+| **Full Scan** (`--allow-state-changing`, `--rate-burst 15`, JSON) | `1.390 s` | `120.86 ms` | `30 / 30` | `7` (`0 / 3 / 3 / 1`) | `5,408 B` |
+| **UI `/api/scan`** (`--allow-state-changing`, burst `50`) | `374.73 ms` *(warm round-trip)* | `340.68 ms` *(total `361.16 ms`)* | `30 / 30` | `7` (`0 / 3 / 3 / 1`) | JSON payload |
 
-- **OpenAPI parsing**: `49.87 ms` via `parse_openapi_spec` (`18.01 ms` inside warm UI `parse_spec_content`) for `7` endpoints.
-- **Report rendering (7 findings)**: Markdown `0.04 ms` (`3,749 B`), HTML `0.10 ms` (`14,360 B`), JSON `0.21 ms` (`5,407 B`), PDF 1.4 `0.59 ms` (`12,690 B`), SARIF `0.63 ms` (`11,644 B`).
-- **Scaling note (honest limit)**: Because `RATE-001` runs synchronously up to `rate_limit_burst` requests per unthrottled endpoint (`50` max), lowering `--rate-burst` (e.g. `15`) cuts scan engine time by **63%** (`210.47 ms` -> `78.65 ms`) with identical findings on `vuln_api`.
+- **OpenAPI parsing**: `60.21 ms` via `parse_openapi_spec` (`20.42 ms` inside warm UI `parse_spec_content`) for `7` endpoints.
+- **Report rendering (7 findings)**: Markdown `0.03 ms` (`3,749 B`), HTML `0.09 ms` (`14,360 B`), JSON `0.13 ms` (`5,407 B`), SARIF `0.41 ms` (`11,644 B`), PDF 1.4 `0.55 ms` (`12,690 B`).
+- **Scaling note (honest limit)**: Because `RATE-001` runs synchronously up to `rate_limit_burst` requests per unthrottled endpoint (`50` max), lowering `--rate-burst` (e.g. `15`) cuts scan engine time by **66%** (`358.20 ms` -> `120.86 ms`) with identical findings on `vuln_api`.
 
 ### B. Automated Verification & Codebase Footprint
-- **Full Suite (`pytest -q`, unit + live `uvicorn` / socket / UI suites)**: **125 passed in `28.26 s`**
+- **Full Suite (`pytest -q`, unit + live `uvicorn` / socket / UI suites)**: **128 passed in `33.65 s`**
 - **Type Safety (`mypy src`)**: **0 errors across 28 source files**
-- **Lint & Format (`ruff check .` & `ruff format --check .`)**: **All checks passed**; **58 files already formatted**
+- **Lint & Format (`ruff check .` & `ruff format --check .`)**: **All checks passed**; **65 files already formatted**
 - **Repository Size**:
-  - `src/autodit/`: `28` `.py` files (`3,748` lines) + `3` UI static assets (`2,644` lines, `~81.8 KiB`)
-  - `tests/`: `20` `.py` files (`3,232` lines)
+  - `src/autodit/`: `28` `.py` files (`3,971` lines) + `4` UI static assets (`4,076` lines)
+  - `tests/`: `20` `.py` files (`3,366` lines)
   - `vuln_api/`: `3` `.py` files (`171` lines)
 
 ---

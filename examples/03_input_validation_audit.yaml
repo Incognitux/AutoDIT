@@ -1,0 +1,66 @@
+openapi: 3.0.3
+info:
+  title: Input Validation Audit Example API
+  version: 1.0.0
+  description: Exercises INPUT-001 static parameter checks alongside properly constrained contrast parameters.
+paths:
+  /api/v1/search:
+    get:
+      summary: Search with untyped, sensitive, unbounded, and allowReserved inputs
+      parameters:
+        - name: raw_filter
+          in: query
+          required: false
+          schema: {}
+          # Empty schema lacks 'type' -> triggers INPUT-001 missing-type finding
+        - name: redirect_url
+          in: query
+          required: false
+          schema:
+            type: string
+            # Unconstrained sensitive string (no maxLength, pattern, format, or enum)
+        - name: tags
+          in: query
+          required: false
+          schema:
+            type: array
+            items:
+              type: string
+            # Unbounded array (no maxItems)
+        - name: path_override
+          in: query
+          required: false
+          allowReserved: true
+          schema:
+            type: string
+            maxLength: 256
+      responses:
+        "200":
+          description: Search results
+  /api/v1/safe-search:
+    get:
+      summary: Properly constrained search endpoint (INPUT-001 clean contrast)
+      parameters:
+        - name: category
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: ["docs", "issues", "releases"]
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 100
+            pattern: "^[a-zA-Z0-9 _-]+$"
+      responses:
+        "200":
+          description: Filtered results

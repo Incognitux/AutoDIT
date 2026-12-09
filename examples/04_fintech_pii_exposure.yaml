@@ -1,0 +1,79 @@
+openapi: 3.0.3
+info:
+  title: Fintech Account & Payout API
+  version: 2.0.0
+  description: Demonstrates nested allOf/oneOf response schemas and authenticated routes for DATA-001 and HEADERS-001.
+paths:
+  /api/v1/accounts/{account_id}:
+    get:
+      summary: Retrieve customer account summary
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: account_id
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "200":
+          description: Sanitized account overview
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/AccountBase"
+                  - type: object
+                    properties:
+                      tier:
+                        type: string
+  /api/v1/transfers:
+    post:
+      summary: Create payout transfer
+      security:
+        - ApiKeyAuth: []
+      responses:
+        "201":
+          description: Transfer accepted
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/InstantTransfer"
+                  - $ref: "#/components/schemas/ScheduledTransfer"
+        "429":
+          description: Rate limited
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-API-Key
+  schemas:
+    AccountBase:
+      type: object
+      properties:
+        account_id:
+          type: integer
+        account_holder:
+          type: string
+        currency:
+          type: string
+    InstantTransfer:
+      type: object
+      properties:
+        transfer_id:
+          type: string
+        status:
+          type: string
+    ScheduledTransfer:
+      type: object
+      properties:
+        transfer_id:
+          type: string
+        scheduled_for:
+          type: string

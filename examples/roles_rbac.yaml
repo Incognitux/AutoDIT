@@ -1,0 +1,18 @@
+roles:
+  - name: readonly_guest
+    privilege: low
+    token: example-role-token-low-001
+  - name: alice_primary
+    privilege: user
+    token: example-role-token-user-a-002
+  - name: bob_other_tenant
+    privilege: alt_user
+    token: example-role-token-user-b-003
+  - name: org_operator
+    privilege: high
+    token: example-role-token-high-004
+  - name: platform_admin
+    privilege: admin
+    token: example-role-token-admin-005
+    headers:
+      X-Tenant-Scope: all

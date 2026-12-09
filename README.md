@@ -255,7 +255,7 @@ AutoDIT/
       ui/                  # Local FastAPI dark security console & export endpoints
         schemas.py         # Request models and OpenAPI upload validation
         server.py          # Localhost-guarded FastAPI server (CSRF/Host/size checks)
-        static/            # Offline dark engineering UI (modal spec editor, URL combobox, resizable panes)
+        static/            # Offline dark/light engineering UI (modal spec editor, URL combobox, resizable panes)
   vuln_api/                # Isolated test target (not packaged into wheel)
     __main__.py            # python -m vuln_api
     app.py                 # FastAPI app with vulnerable and hardened routes
@@ -339,9 +339,12 @@ AutoDIT is strictly a **vulnerability detection tool**, not an offensive exploit
 ```text
 autodit/
 ├── AGENTS.md               # Agent instructions and architectural specifications
+├── BENCHMARKS_AND_COMPARISON.md # Measured performance, efficiency & paid-tool comparison
+├── DEVELOPER_GUIDE_AND_VALUE.md # Workflow integration, paid-tool friction, SDLC & limitations
 ├── HOW_IT_WORKS.md         # Internal architecture and check extension guide
 ├── PROJECT_WALKTHROUGH.md  # Technical walkthrough, benchmarks & tool comparison
 ├── README.md               # Project documentation and usage guide
+├── examples/               # Sample OpenAPI YAML/JSON specs, roles YAML, GraphQL stub & usage guide
 ├── lingoBingo.txt          # Domain terminology and security concepts
 ├── pyproject.toml          # Build metadata, Click CLI entrypoint, dependencies
 ├── src/                    # Main package (src layout)
@@ -356,10 +359,10 @@ autodit/
 │       ├── reporting/      # Threat prioritizer matrix & MD/JSON/SARIF/HTML/PDF renderers
 │       └── ui/             # Localhost-guarded FastAPI web console (`autodit ui`)
 ├── vuln_api/               # Isolated test API server & OpenAPI specification
-└── tests/                  # Unit and integration test suite (125 tests)
+└── tests/                  # Unit and integration test suite (128 tests)
 ```
 
-For a full judge/architecture walkthrough, measured benchmark numbers, and comparison against existing DAST scanners and REST fuzzers, see [PROJECT_WALKTHROUGH.md](PROJECT_WALKTHROUGH.md) and [HOW_IT_WORKS.md](HOW_IT_WORKS.md).
+For a full judge/architecture walkthrough, workflow integration guide, sample inputs, measured benchmark numbers, and comparison against commercial API security and DAST tools, see [examples/README.md](examples/README.md), [DEVELOPER_GUIDE_AND_VALUE.md](DEVELOPER_GUIDE_AND_VALUE.md), [BENCHMARKS_AND_COMPARISON.md](BENCHMARKS_AND_COMPARISON.md), [PROJECT_WALKTHROUGH.md](PROJECT_WALKTHROUGH.md), and [HOW_IT_WORKS.md](HOW_IT_WORKS.md).
 
 ---
 

@@ -1,0 +1,19 @@
+type User {
+  id: ID!
+  username: String!
+  role: String!
+}
+
+type Query {
+  health: String!
+  user(id: ID!): User
+  listOrders(limit: Int): [String!]!
+}
+
+type Mutation {
+  updateProfile(displayName: String!): User!
+}
+
+type Subscription {
+  auditEvents: String!
+}

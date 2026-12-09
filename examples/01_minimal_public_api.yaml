@@ -1,0 +1,72 @@
+openapi: 3.0.3
+info:
+  title: Minimal Public Catalog API
+  version: 1.0.0
+  description: Simple read-only public API baseline for zero-configuration AutoDIT scans.
+paths:
+  /health:
+    get:
+      summary: Service health probe
+      responses:
+        "200":
+          description: Service healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+  /api/v1/catalog/items:
+    get:
+      summary: List public catalog items
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        "200":
+          description: Paginated catalog items
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id:
+                      type: integer
+                    sku:
+                      type: string
+                    title:
+                      type: string
+  /api/v1/catalog/items/{item_id}:
+    get:
+      summary: Retrieve single catalog item
+      parameters:
+        - name: item_id
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "200":
+          description: Catalog item details
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: integer
+                  sku:
+                    type: string
+                  title:
+                    type: string
+        "404":
+          description: Item not found

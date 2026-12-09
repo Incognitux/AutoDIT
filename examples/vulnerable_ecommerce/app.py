@@ -6,9 +6,8 @@ AutoDIT's detection capabilities. NEVER deploy this to production.
 """
 
 import time
-import os
-from typing import Optional
-from fastapi import FastAPI, Request, Header, HTTPException
+
+from fastapi import FastAPI, Header, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
@@ -16,8 +15,8 @@ app = FastAPI(
     title="Vulnerable E-Commerce API",
     version="1.0.0",
     description="Deliberately vulnerable e-commerce API for AutoDIT demonstration. "
-                "Contains BOLA, excessive data exposure, missing rate limits, "
-                "permissive CORS, missing security headers, and unvalidated inputs.",
+    "Contains BOLA, excessive data exposure, missing rate limits, "
+    "permissive CORS, missing security headers, and unvalidated inputs.",
 )
 
 # Mock databases
@@ -68,19 +67,68 @@ USERS_DB = {
 }
 
 PRODUCTS_DB = {
-    101: {"id": 101, "name": "Laptop Pro 15", "price": 1299.99, "stock": 50, "internal_sku": "SKU-LP15-001", "supplier_cost": 800.00},
-    102: {"id": 102, "name": "Wireless Mouse", "price": 29.99, "stock": 200, "internal_sku": "SKU-WM-002", "supplier_cost": 12.00},
-    103: {"id": 103, "name": "Mechanical Keyboard", "price": 149.99, "stock": 75, "internal_sku": "SKU-MK-003", "supplier_cost": 85.00},
+    101: {
+        "id": 101,
+        "name": "Laptop Pro 15",
+        "price": 1299.99,
+        "stock": 50,
+        "internal_sku": "SKU-LP15-001",
+        "supplier_cost": 800.00,
+    },
+    102: {
+        "id": 102,
+        "name": "Wireless Mouse",
+        "price": 29.99,
+        "stock": 200,
+        "internal_sku": "SKU-WM-002",
+        "supplier_cost": 12.00,
+    },
+    103: {
+        "id": 103,
+        "name": "Mechanical Keyboard",
+        "price": 149.99,
+        "stock": 75,
+        "internal_sku": "SKU-MK-003",
+        "supplier_cost": 85.00,
+    },
 }
 
 ORDERS_DB = {
-    1: {"id": 1, "user_id": 1, "product_id": 101, "quantity": 1, "total": 1299.99, "status": "shipped", "tracking": "TRK123456", "payment_token": "pi_1234567890abcdef"},
-    2: {"id": 2, "user_id": 1, "product_id": 102, "quantity": 2, "total": 59.98, "status": "delivered", "tracking": "TRK789012", "payment_token": "pi_0987654321fedcba"},
-    3: {"id": 3, "user_id": 2, "product_id": 103, "quantity": 1, "total": 149.99, "status": "processing", "tracking": None, "payment_token": "pi_1122334455aabbcc"},
+    1: {
+        "id": 1,
+        "user_id": 1,
+        "product_id": 101,
+        "quantity": 1,
+        "total": 1299.99,
+        "status": "shipped",
+        "tracking": "TRK123456",
+        "payment_token": "pi_1234567890abcdef",
+    },
+    2: {
+        "id": 2,
+        "user_id": 1,
+        "product_id": 102,
+        "quantity": 2,
+        "total": 59.98,
+        "status": "delivered",
+        "tracking": "TRK789012",
+        "payment_token": "pi_0987654321fedcba",
+    },
+    3: {
+        "id": 3,
+        "user_id": 2,
+        "product_id": 103,
+        "quantity": 1,
+        "total": 149.99,
+        "status": "processing",
+        "tracking": None,
+        "payment_token": "pi_1122334455aabbcc",
+    },
 }
 
 # In-memory rate limit tracking for vulnerable login (NO rate limiting)
 LOGIN_ATTEMPTS = []
+
 
 # CORS: Intentionally permissive - reflects any origin with credentials
 @app.middleware("http")
@@ -98,9 +146,10 @@ async def add_cors_headers(request: Request, call_next):
 # Pydantic Models
 # ============================================================
 
+
 class LoginRequest(BaseModel):
-    username: Optional[str] = None
-    password: Optional[str] = None
+    username: str | None = None
+    password: str | None = None
 
 
 class RegisterRequest(BaseModel):
@@ -108,10 +157,10 @@ class RegisterRequest(BaseModel):
     email: str
     password: str
     # Unconstrained sensitive parameter names (INPUT-001)
-    redirect_url: Optional[str] = None
-    callback: Optional[str] = None
-    next: Optional[str] = None
-    sql: Optional[str] = None  # Intentionally dangerous parameter name
+    redirect_url: str | None = None
+    callback: str | None = None
+    next: str | None = None
+    sql: str | None = None  # Intentionally dangerous parameter name
 
 
 class OrderRequest(BaseModel):
@@ -124,12 +173,13 @@ class OrderRequest(BaseModel):
 class SearchRequest(BaseModel):
     q: str
     # allowReserved equivalent - unconstrained
-    filter: Optional[str] = None
+    filter: str | None = None
 
 
 # ============================================================
 # Public Routes (No Auth Required)
 # ============================================================
+
 
 @app.get("/api/v1/health")
 def health_check():
@@ -140,7 +190,11 @@ def health_check():
 @app.get("/api/v1/products")
 def list_products():
     """Public product catalog - no auth, no sensitive data."""
-    return {"products": [{"id": k, "name": v["name"], "price": v["price"]} for k, v in PRODUCTS_DB.items()]}
+    return {
+        "products": [
+            {"id": k, "name": v["name"], "price": v["price"]} for k, v in PRODUCTS_DB.items()
+        ]
+    }
 
 
 @app.get("/api/v1/products/{product_id}")
@@ -149,7 +203,12 @@ def get_product(product_id: int):
     product = PRODUCTS_DB.get(product_id)
     if not product:
         return JSONResponse(status_code=404, content={"error": "Product not found"})
-    return {"id": product["id"], "name": product["name"], "price": product["price"], "stock": product["stock"]}
+    return {
+        "id": product["id"],
+        "name": product["name"],
+        "price": product["price"],
+        "stock": product["stock"],
+    }
 
 
 @app.post("/api/v1/auth/register")
@@ -159,8 +218,7 @@ def register(user_data: RegisterRequest):
     for user in USERS_DB.values():
         if user["email"] == user_data.email:
             return JSONResponse(
-                status_code=409,
-                content={"error": "Email already registered", "field": "email"}
+                status_code=409, content={"error": "Email already registered", "field": "email"}
             )
     return {"message": "Registration successful (mock)", "user_id": 999}
 
@@ -168,15 +226,20 @@ def register(user_data: RegisterRequest):
 @app.post("/api/v1/auth/login")
 def login(credentials: LoginRequest):
     """VULNERABLE: Login with NO rate limiting (RATE-001)."""
-    global LOGIN_ATTEMPTS
     LOGIN_ATTEMPTS.append(time.time())
 
     if credentials and credentials.username == "admin" and credentials.password == "admin123":
-        return {"token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.admin_token", "user": {"id": 999, "role": "admin"}}
+        return {
+            "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.admin_token",
+            "user": {"id": 999, "role": "admin"},
+        }
 
     for user in USERS_DB.values():
         if user["username"] == credentials.username and credentials.password == "password123":
-            return {"token": f"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.{user['username']}_token", "user": {"id": user["id"], "role": user["role"]}}
+            return {
+                "token": f"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.{user['username']}_token",
+                "user": {"id": user["id"], "role": user["role"]},
+            }
 
     return JSONResponse(status_code=401, content={"error": "Invalid credentials"})
 
@@ -184,6 +247,7 @@ def login(credentials: LoginRequest):
 # ============================================================
 # VULNERABLE: Broken Authentication / Authorization (AUTH-001)
 # ============================================================
+
 
 @app.get("/api/v1/users/{user_id}")
 def get_user_profile(user_id: int):
@@ -248,6 +312,7 @@ def admin_delete_user(user_id: int, request: Request):
 # VULNERABLE: Excessive Data Exposure (DATA-001) via schema mismatch
 # ============================================================
 
+
 @app.get("/api/v1/products/{product_id}/details")
 def get_product_details(product_id: int):
     """
@@ -276,8 +341,11 @@ def get_order(order_id: int):
 # VULNERABLE: Unvalidated Input Parameters (INPUT-001)
 # ============================================================
 
+
 @app.get("/api/v1/search")
-def search_products(q: str, filter: Optional[str] = None, sort: Optional[str] = None, limit: Optional[int] = None):
+def search_products(
+    q: str, filter: str | None = None, sort: str | None = None, limit: int | None = None
+):
     """
     VULNERABLE: OpenAPI spec will declare these without proper constraints:
     - Unbounded `limit` parameter
@@ -291,7 +359,7 @@ def search_products(q: str, filter: Optional[str] = None, sort: Optional[str] = 
 
 
 @app.post("/api/v1/orders")
-def create_order(order: OrderRequest, authorization: Optional[str] = Header(None)):
+def create_order(order: OrderRequest, authorization: str | None = Header(None)):
     """
     VULNERABLE:
     - Unbounded `coupon_codes` array (INPUT-001)
@@ -341,4 +409,5 @@ def create_order(order: OrderRequest, authorization: Optional[str] = Header(None
 
 if __name__ == "__main__":
     import uvicorn
+
     uvicorn.run(app, host="127.0.0.1", port=6940)
