@@ -4,18 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>AutoDIT — Security Audit Console</title>
-  <script>
-    (function () {
-      try {
-        var stored = window.localStorage.getItem("autodit.ui.theme");
-        var prefersLight = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches;
-        var theme = stored === "light" || stored === "dark" ? stored : (prefersLight ? "light" : "dark");
-        if (theme === "light") document.documentElement.dataset.theme = "light";
-      } catch (err) {
-        // Ignore storage/matchMedia errors; dark theme remains the default.
-      }
-    })();
-  </script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l7 3v5c0 4.8-3 8.8-7 10-4-1.2-7-5.2-7-10V6l7-3z'/%3E%3C/svg%3E">
+  <script src="/static/theme-init.js"></script>
   <link rel="stylesheet" href="/static/styles.css">
 </head>
 <body>
@@ -99,7 +89,7 @@
                     Upload
                     <input id="spec-file" type="file" accept=".yaml,.yml,.json" hidden>
                   </label>
-                  <button type="button" id="btn-inspect" class="btn btn-sm">Inspect</button>
+                  <button type="button" id="btn-inspect" class="btn btn-sm"><span id="btn-inspect-label">Inspect</span></button>
                 </div>
               </div>
             </div>

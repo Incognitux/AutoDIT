@@ -304,6 +304,24 @@ tr[tabindex]:focus-visible {
 .spec-status.is-error { color: var(--crit); }
 .spec-status.is-error .spec-status-dot { background: var(--crit); }
 
+.spec-status.is-flash .spec-status-dot {
+  animation: spec-status-flash 800ms var(--ease);
+}
+
+@keyframes spec-status-flash {
+  0% { transform: scale(2.4); opacity: 0.35; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+.btn.is-success {
+  color: var(--pass);
+  border-color: var(--pass);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spec-status.is-flash .spec-status-dot { animation: none; }
+}
+
 .spec-actions {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

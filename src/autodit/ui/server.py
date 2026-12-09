@@ -125,6 +125,10 @@ def _load_static_assets() -> dict[str, tuple[bytes, str]]:
             static_root.joinpath("app.js").read_bytes(),
             "application/javascript; charset=utf-8",
         ),
+        "theme-init.js": (
+            static_root.joinpath("theme-init.js").read_bytes(),
+            "application/javascript; charset=utf-8",
+        ),
     }
 
 

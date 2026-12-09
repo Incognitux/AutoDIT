@@ -395,6 +395,32 @@ function setSpecStatus(kind, message) {
   statusEl.title = message;
 }
 
+let inspectFlashTimer = 0;
+let inspectLabelTimer = 0;
+
+function flashInspectFeedback() {
+  const statusEl = $("spec-status");
+  if (statusEl) {
+    statusEl.classList.remove("is-flash");
+    void statusEl.offsetWidth;
+    statusEl.classList.add("is-flash");
+    window.clearTimeout(inspectFlashTimer);
+    inspectFlashTimer = window.setTimeout(() => statusEl.classList.remove("is-flash"), 1000);
+  }
+
+  const btn = $("btn-inspect");
+  const label = $("btn-inspect-label");
+  if (btn && label) {
+    window.clearTimeout(inspectLabelTimer);
+    label.textContent = "Inspected";
+    btn.classList.add("is-success");
+    inspectLabelTimer = window.setTimeout(() => {
+      label.textContent = "Inspect";
+      btn.classList.remove("is-success");
+    }, 1200);
+  }
+}
+
 function showModalError(msg) {
   const box = $("spec-modal-error");
   if (!box) return;
@@ -1328,6 +1354,7 @@ async function inspectCurrentSpec() {
     $("telemetry-detail").textContent = `Parsed ${data.endpoints.length} endpoints in ${data.parse_ms} ms`;
     const count = data.endpoints.length;
     setSpecStatus("ok", `Parsed \u00b7 ${count} endpoint${count === 1 ? "" : "s"}`);
+    flashInspectFeedback();
     renderAttackSurface();
     return data;
   } catch (err) {
