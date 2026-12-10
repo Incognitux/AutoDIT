@@ -22,6 +22,12 @@ Use this file to coordinate work across multiple AI agents or sessions without s
 
 ## Handoff Notes
 
+### 2026-12-10 — Documented the limits of `RATE-001` evidence
+- Added `docs/rate-limit-testing.md` explaining why no `429` after a bounded burst is weak evidence: per-identity limits, higher thresholds, upstream gateways, adaptive throttling, and proxied responses.
+- Updated `RATE-001` descriptions and remediation to state the uncertainty explicitly; findings remain `LOW` on their own.
+- Clarified that `--rate-burst` is capped at 50 and that role tokens currently affect `AUTH-001` only, not the rate probe.
+- Added a regression assertion that the finding text calls the result weak evidence.
+
 ### 2026-12-10 — Live scan feedback in the console
 - Added a busy state to the Run button (spinner, animated label, `aria-busy`) and a pulsing `Running · MM:SS` KPI status with an elapsed timer.
 - Added an indeterminate activity bar under the summary strip, plus an `Auditing N endpoints…` overlay that dims the results area while a scan is in flight.

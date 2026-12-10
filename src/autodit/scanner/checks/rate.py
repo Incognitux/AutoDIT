@@ -69,11 +69,13 @@ class RateLimitCheck(BaseCheck):
     check_id: ClassVar[str] = "RATE-001"
     name: ClassVar[str] = "Rate-Limit Probing"
     description: ClassVar[str] = (
-        "Sends a bounded burst of requests to verify enforcement of rate limits "
-        "(HTTP 429 or Retry-After / X-RateLimit-* headers)."
+        "Sends a small bounded burst of requests to look for HTTP 429 or rate-limit headers. "
+        "A negative result is weak evidence: limits may be per identity, higher than the burst, "
+        "or enforced upstream at a gateway the probe does not reach."
     )
     remediation: ClassVar[str] = (
-        "Implement rate limiting on sensitive routes using token bucket or sliding window algorithms."
+        "Implement per-identity rate limits on sensitive and expensive routes using token bucket "
+        "or sliding window algorithms, and enforce them at the edge as well as in the service."
     )
 
     def is_applicable(self, endpoint: Endpoint, config: ScanConfig) -> bool:
@@ -119,7 +121,9 @@ class RateLimitCheck(BaseCheck):
                     title="Missing Rate Limiting Detected",
                     description=(
                         f"Server accepted {burst_size} rapid requests without HTTP 429 "
-                        "or rate-limit headers."
+                        "or rate-limit headers. This is weak evidence: limits may apply per "
+                        "identity, sit above the burst threshold, or be enforced upstream at a "
+                        "gateway the probe does not reach."
                     ),
                     evidence=Evidence(
                         request_method=endpoint.method,

@@ -8,6 +8,7 @@ in this directory go deeper into specific concepts.
 | Document | Description |
 |---|---|
 | [Multi-Role Token Testing](multi-role-testing.md) | How `AUTH-001` uses role tokens for broken authentication, BFLA, and BOLA/IDOR detection. |
+| [Rate-Limit Testing](rate-limit-testing.md) | How `RATE-001` probes for throttling and why a missing `429` is weak evidence. |
 
 ## Related project documents
 

@@ -85,6 +85,7 @@ def test_rate_limit_respects_configured_burst_size() -> None:
     assert len(findings) == 1
     assert mock_req.call_count == 5
     assert "5 rapid requests" in findings[0].description
+    assert "weak evidence" in findings[0].description
 
 
 def test_rate_limit_ignores_empty_headers_and_flags_201_on_state_changing() -> None:
