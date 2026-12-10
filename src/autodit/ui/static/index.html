@@ -174,9 +174,10 @@
 
       <div class="run-footer">
         <button type="button" id="btn-run" class="btn btn-primary">
-          <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <svg class="icon btn-run-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polygon points="6 4 20 12 6 20 6 4"/>
           </svg>
+          <span id="btn-run-spinner" class="spinner btn-run-spinner" aria-hidden="true"></span>
           <span id="btn-run-label">Run security audit</span>
         </button>
       </div>
@@ -239,14 +240,18 @@
           <span class="posture-seg sev-bg-MEDIUM" id="bar-med" style="width: 0%"></span>
           <span class="posture-seg sev-bg-LOW" id="bar-low" style="width: 0%"></span>
         </div>
+        <div id="scan-progress" class="scan-progress hidden" role="progressbar" aria-label="Audit in progress" aria-valuetext="Audit in progress">
+          <span class="scan-progress-bar"></span>
+        </div>
       </section>
 
-      <div class="tabs" role="tablist">
-        <button type="button" class="tab active" data-tab="findings" role="tab" aria-selected="true">Findings</button>
-        <button type="button" class="tab" data-tab="surface" role="tab" aria-selected="false">Attack surface</button>
-        <button type="button" class="tab" data-tab="preview" role="tab" aria-selected="false">Report preview</button>
-        <span id="telemetry-detail" class="mono muted tab-right"></span>
-      </div>
+      <div id="results-area" class="results-area">
+        <div class="tabs" role="tablist">
+          <button type="button" class="tab active" data-tab="findings" role="tab" aria-selected="true">Findings</button>
+          <button type="button" class="tab" data-tab="surface" role="tab" aria-selected="false">Attack surface</button>
+          <button type="button" class="tab" data-tab="preview" role="tab" aria-selected="false">Report preview</button>
+          <span id="telemetry-detail" class="mono muted tab-right"></span>
+        </div>
 
       <section id="tab-findings" class="tab-pane active">
         <div class="filter-bar">
@@ -327,6 +332,14 @@
         </div>
         <pre id="preview-code" class="code-view">Run an audit to preview generated reports</pre>
       </section>
+
+        <div id="scan-overlay" class="scan-overlay hidden" role="status" aria-live="polite">
+          <div class="scan-overlay-pill">
+            <span class="spinner" aria-hidden="true"></span>
+            <span id="scan-overlay-text">Auditing endpoints…</span>
+          </div>
+        </div>
+      </div>
     </main>
   </div>
 

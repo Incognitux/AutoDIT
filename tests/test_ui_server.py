@@ -69,10 +69,16 @@ def test_ui_serves_dark_console_assets_and_metadata(ui_base_url: str) -> None:
         css_resp = client.get(f"{ui_base_url}/static/styles.css", timeout=2.0)
         assert css_resp.status_code == 200
         assert "--bg: #0a0c10" in css_resp.text
+        assert ".scan-progress-bar" in css_resp.text
+        assert ".scan-overlay-pill" in css_resp.text
 
         js_resp = client.get(f"{ui_base_url}/static/app.js", timeout=2.0)
         assert js_resp.status_code == 200
         assert "/api/scan" in js_resp.text
+        assert "startScanFeedback" in js_resp.text
+        assert "stopScanFeedback" in js_resp.text
+        assert 'id="scan-progress"' in index_resp.text
+        assert 'id="scan-overlay"' in index_resp.text
 
         assert client.get(f"{ui_base_url}/static/index.html", timeout=2.0).status_code == 404
 

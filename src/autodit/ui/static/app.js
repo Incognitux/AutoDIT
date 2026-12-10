@@ -51,6 +51,14 @@ const state = {
   paletteIdx: -1,
 };
 
+const scanFeedback = {
+  running: false,
+  startedAt: 0,
+  timer: 0,
+  labelTick: 0,
+  previousTitle: "",
+};
+
 const $ = (id) => document.getElementById(id);
 
 const EMPTY_ICONS = {
@@ -804,6 +812,119 @@ function formatStatusLabel(status) {
   return lower.charAt(0).toUpperCase() + lower.slice(1);
 }
 
+function formatElapsed(ms) {
+  const totalSeconds = Math.max(0, Math.floor(ms / 1000));
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+}
+
+function setRunBusy(busy) {
+  const btn = $("btn-run");
+  const label = $("btn-run-label");
+  if (!btn || !label) return;
+  btn.disabled = busy;
+  btn.classList.toggle("is-running", busy);
+  btn.setAttribute("aria-busy", busy ? "true" : "false");
+  label.textContent = busy ? "Running audit" : "Run security audit";
+}
+
+function setKpiRunningStatus() {
+  const statusEl = $("kpi-status");
+  if (!statusEl) return;
+  statusEl.className = "metric-val metric-val-text mono status-running";
+  statusEl.replaceChildren();
+
+  const dot = document.createElement("span");
+  dot.className = "scan-running-dot";
+  dot.setAttribute("aria-hidden", "true");
+
+  const text = document.createElement("span");
+  text.id = "kpi-status-text";
+  text.textContent = "Running \u00b7 00:00";
+
+  statusEl.append(dot, text);
+}
+
+function updateKpiRunningStatus() {
+  const text = $("kpi-status-text");
+  if (!text) return;
+  text.textContent = `Running \u00b7 ${formatElapsed(performance.now() - scanFeedback.startedAt)}`;
+}
+
+function startScanFeedback(endpointCount) {
+  scanFeedback.running = true;
+  scanFeedback.startedAt = performance.now();
+  scanFeedback.labelTick = 0;
+  scanFeedback.previousTitle = document.title;
+
+  setKpiRunningStatus();
+  updateKpiRunningStatus();
+
+  const progress = $("scan-progress");
+  if (progress) {
+    progress.classList.remove("hidden");
+    progress.setAttribute("aria-valuetext", "Audit in progress");
+  }
+
+  const resultsArea = $("results-area");
+  if (resultsArea) {
+    resultsArea.classList.add("is-scanning");
+    resultsArea.setAttribute("aria-busy", "true");
+  }
+
+  const overlay = $("scan-overlay");
+  const overlayText = $("scan-overlay-text");
+  if (overlayText) {
+    overlayText.textContent =
+      endpointCount > 0
+        ? `Auditing ${endpointCount} endpoint${endpointCount === 1 ? "" : "s"}\u2026`
+        : "Auditing target\u2026";
+  }
+  if (overlay) overlay.classList.remove("hidden");
+
+  document.title = "Scanning\u2026 \u00b7 AutoDIT";
+
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  window.clearInterval(scanFeedback.timer);
+  scanFeedback.timer = window.setInterval(() => {
+    if (!scanFeedback.running) return;
+    updateKpiRunningStatus();
+    scanFeedback.labelTick += 1;
+    const dots = reduceMotion ? "\u2026" : ".".repeat((scanFeedback.labelTick % 3) + 1);
+    const label = $("btn-run-label");
+    if (label) label.textContent = `Running audit${dots}`;
+  }, 320);
+}
+
+function stopScanFeedback(statusText, statusClass) {
+  scanFeedback.running = false;
+  window.clearInterval(scanFeedback.timer);
+  scanFeedback.timer = 0;
+
+  const progress = $("scan-progress");
+  if (progress) progress.classList.add("hidden");
+
+  const resultsArea = $("results-area");
+  if (resultsArea) {
+    resultsArea.classList.remove("is-scanning");
+    resultsArea.removeAttribute("aria-busy");
+  }
+
+  const overlay = $("scan-overlay");
+  if (overlay) overlay.classList.add("hidden");
+
+  document.title = scanFeedback.previousTitle || "AutoDIT \u2014 Security Audit Console";
+
+  if (statusText) {
+    const statusEl = $("kpi-status");
+    if (statusEl) {
+      statusEl.textContent = statusText;
+      statusEl.className = `metric-val metric-val-text mono ${statusClass || ""}`.trim();
+    }
+  }
+}
+
 function formatSeverityLabel(sev) {
   const lower = String(sev || "").toLowerCase();
   return lower.charAt(0).toUpperCase() + lower.slice(1);
@@ -1434,10 +1555,8 @@ async function runAudit() {
     return;
   }
   closeTargetMenu();
-  const btn = $("btn-run");
-  const btnLabel = $("btn-run-label");
-  btn.disabled = true;
-  btnLabel.textContent = "Running audit";
+  setRunBusy(true);
+  startScanFeedback(state.selectedEndpoints.size);
   showAlert("");
 
   try {
@@ -1461,6 +1580,7 @@ async function runAudit() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
+    stopScanFeedback();
 
     state.specTitle = data.api_title || state.specTitle;
     state.specServers = Array.isArray(data.servers) ? data.servers : state.specServers;
@@ -1511,11 +1631,12 @@ async function runAudit() {
     renderFindingsTable();
     await loadPreview();
   } catch (err) {
+    stopScanFeedback("Failed", "status-failed");
     showAlert(err.message);
     setSpecStatus("error", summarizeStatusError(err.message));
   } finally {
-    btn.disabled = false;
-    btnLabel.textContent = "Run security audit";
+    if (scanFeedback.running) stopScanFeedback();
+    setRunBusy(false);
   }
 }
 

@@ -22,6 +22,13 @@ Use this file to coordinate work across multiple AI agents or sessions without s
 
 ## Handoff Notes
 
+### 2026-12-10 — Live scan feedback in the console
+- Added a busy state to the Run button (spinner, animated label, `aria-busy`) and a pulsing `Running · MM:SS` KPI status with an elapsed timer.
+- Added an indeterminate activity bar under the summary strip, plus an `Auditing N endpoints…` overlay that dims the results area while a scan is in flight.
+- Feedback is driven entirely by the existing blocking `/api/scan` call; no scanner behavior or determinism changed.
+- Browser tab title switches to `Scanning… · AutoDIT` during a run and restores afterward.
+- Verified in headless Chromium (start/mid-run/stop states) and `tests/test_ui_server.py` passes.
+
 ### 2026-12-09 — Pre-scan spec/target compatibility notice
 - **Why**: users could parse a spec, select endpoints, and only discover a spec/target mismatch after paying for a full scan.
 - **Backend**: `probe_local_targets()` now returns the target's advertised `advertised_title` and `advertised_paths` (from `/openapi.json`) alongside `name`/`live`; targets that do not advertise a spec still fall back to root-name detection.
